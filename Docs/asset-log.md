@@ -82,8 +82,8 @@
 - **최종 결과:** 부품 120개, 4단계. 자동 진행으로 완성까지 확인
 - **사용자 선택과 이유:** 기록 없음
 - **전후 화면:** 같은 카메라의 게임 화면. 렌더가 아니라 자동 진행 캡처
-  - 전: `Saved\AutoRun\shot_058.png` (17:32)
-  - 후: `Saved\AutoRun\shot_056.png` (17:40)
+  - 전: `Docs\renders\brick_well_v1_before.png` (17:32, 원본 `Saved\AutoRun\shot_058.png`)
+  - 후: `Docs\renders\brick_well_v2_after.png` (17:40, 원본 `Saved\AutoRun\shot_056.png`)
 
 ## 시골 오두막 배치
 
