@@ -15,14 +15,14 @@ struct FMdlPartDef
 	FVector Size = FVector::OneVector;
 	/** 바닥에 놓였을 때의 자세 */
 	FQuat Rest = FQuat::Identity;
-	float Shade = 0.5f;
+	FLinearColor Color = FLinearColor::Gray;
 
 	UStaticMesh* LoadMesh() const;
 	/** 메시를 Size에 맞추는 배율 */
 	FVector GetMeshScale(const UStaticMesh* Mesh) const;
 	/** Rest 자세의 축 정렬 반크기 */
 	FVector GetRestExtent() const;
-	FLinearColor GetColor() const { return FLinearColor(Shade, Shade, Shade); }
+	FLinearColor GetColor() const { return Color; }
 };
 
 /** 부품 1종의 집 조립 위치 */
@@ -50,9 +50,13 @@ struct FMdlStageDef
 {
 	FName Id;
 	FString NameKey;
+	int32 Number = 1;
 	int32 HouseSteps = 8;
 	/** 쏟아지는 위치를 정하는 고정 씨앗 */
 	int32 PileSeed = 1;
+	/** 가장 멀리 본 카메라 거리와 가운데(x, y) */
+	float ViewDistance = 305.f;
+	FVector2D ViewFocus = FVector2D(12.0, -10.0);
 	TArray<FName> PartIds;
 	TArray<int32> Counts;
 };
@@ -61,12 +65,16 @@ struct FMdlStageDef
 struct FMdlToolDef
 {
 	FName Id;
+	FString NameKey;
 	int32 UnlockStage = 1;
+	/** 먼저 사야 하는 도구와 단계 */
+	FName RequiredTool;
+	int32 RequiredLevel = 0;
 	TArray<int32> Costs;
-	/** 단계별 효과. 처음과 마지막만 정해진 도구는 First와 Last 사용 */
-	TArray<int32> Values;
-	float First = 0.f;
-	float Last = 0.f;
+	/** 단계별 효과. 비용보다 1개 많으면 첫 값은 사기 전 효과 */
+	TArray<float> Values;
+
+	float GetValue(int32 Level) const;
 };
 
 /** 손맛 수치 */
@@ -100,6 +108,7 @@ struct MINIDELIER_API FMdlDatabase
 	float GetBaseDepositInterval() const;
 
 private:
+	bool LoadParts(const FJsonObject& Root, FString& OutError);
 	bool LoadTools(const FJsonObject& Root, FString& OutError);
 	bool LoadHouses(const FJsonObject& Root, FString& OutError);
 };

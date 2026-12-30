@@ -1,6 +1,7 @@
 #include "MdlPartPile.h"
 
 #include "Algo/BinarySearch.h"
+#include "Algo/Sort.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -100,6 +101,7 @@ FQuat AMdlPartPile::GetTargetRotation(const FItem& Item) const
 
 void AMdlPartPile::Settle()
 {
+	bDirty = false;
 	Field.Reset();
 	for (const int32 Index : Order)
 	{
@@ -160,6 +162,17 @@ int32 AMdlPartPile::FindTopmost(int32 Kind) const
 	return INDEX_NONE;
 }
 
+TArray<int32> AMdlPartPile::FindNear(int32 Kind, const FVector2D& Center, double Radius) const
+{
+	const auto GetDistance = [this, &Center](int32 Index) { return FVector2D::DistSquared(FVector2D(Items[Index].Location), Center); };
+	TArray<int32> Result = Order.FilterByPredicate([&](int32 Index)
+	{
+		return Items[Index].Kind == Kind && Items[Index].Delay <= 0.f && GetDistance(Index) <= FMath::Square(Radius);
+	});
+	Algo::SortBy(Result, GetDistance);
+	return Result;
+}
+
 FTransform AMdlPartPile::Take(int32 Index)
 {
 	if (Hovered == Index)
@@ -177,7 +190,7 @@ FTransform AMdlPartPile::Take(int32 Index)
 	}
 	Order.RemoveSingle(Index);
 	WriteInstance(Item);
-	Settle();
+	bDirty = true;
 	return Result;
 }
 
@@ -212,7 +225,7 @@ void AMdlPartPile::Release(int32 Index, const FTransform& From, float VelocityZ)
 		Moving.Add(Index);
 	}
 	WriteInstance(Item);
-	Settle();
+	bDirty = true;
 }
 
 bool AMdlPartPile::IsAboutToLand(int32 Index, const FVector& Location) const
@@ -254,6 +267,10 @@ void AMdlPartPile::WriteInstance(const FItem& Item)
 void AMdlPartPile::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (bDirty)
+	{
+		Settle();
+	}
 
 	const float Step = FMath::Min(DeltaSeconds, 0.033f);
 	const float Blend = 1.f - FMath::Exp(-14.f * Step);

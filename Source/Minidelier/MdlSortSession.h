@@ -32,6 +32,9 @@ class MINIDELIER_API FMdlSortSession
 public:
 	void Init(const TArray<int32>& InKindCounts, int32 InHandCapacity, int32 InHouseSteps);
 
+	/** 저장한 수량과 코인으로 되돌림. Init 직후에만 사용 */
+	void Restore(const TArray<int32>& InDeposited, int32 InCoins);
+
 	/** 더미에서 1개 집기. 손에는 한 종류만 */
 	bool TryPick(int32 Kind);
 	bool CanPick(int32 Kind) const;
@@ -46,6 +49,7 @@ public:
 	EMdlDepositResult TryDeposit(int32 DrawerKind);
 
 	void SetHandCapacity(int32 InHandCapacity) { HandCapacity = FMath::Max(1, InHandCapacity); }
+	void SetCoins(int32 InCoins) { Coins = FMath::Max(0, InCoins); }
 	void ResetStreak() { Streak = 0; }
 
 	int32 GetNumKinds() const { return Kinds.Num(); }

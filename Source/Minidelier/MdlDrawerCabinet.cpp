@@ -188,6 +188,25 @@ void AMdlDrawerCabinet::Receive(int32 Index, const FTransform& From, bool bLast)
 	UpdateLabel(Index);
 }
 
+void AMdlDrawerCabinet::Fill(int32 Index, int32 Count)
+{
+	FDrawer& Drawer = Drawers[Index];
+	Drawer.Count = Count;
+	Drawer.bLast = Drawer.bClosed = Count >= Drawer.Total;
+	if (Drawer.bClosed)
+	{
+		Sliders[Index]->SetRelativeLocation(FVector(FrontX + TrayLength, Drawer.CenterY, 0.0));
+	}
+	else
+	{
+		for (int32 Slot = 0; Slot < Count; ++Slot)
+		{
+			Contents[Index]->AddInstance(GetSlot(Index, Slot));
+		}
+	}
+	UpdateLabel(Index);
+}
+
 void AMdlDrawerCabinet::Reject(int32 Index)
 {
 	Drawers[Index].Velocity -= 60.f;

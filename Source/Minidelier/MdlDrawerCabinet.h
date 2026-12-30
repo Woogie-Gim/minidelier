@@ -23,6 +23,9 @@ public:
 
 	void Build(const TArray<FMdlPartDef>& InKinds, const TArray<int32>& InCounts);
 
+	/** 저장한 수량을 바로 채움. 다 찬 서랍은 닫힌 상태로 시작 */
+	void Fill(int32 Drawer, int32 Count);
+
 	/** 반직선에 맞은 열린 서랍 */
 	int32 Trace(const FVector& Origin, const FVector& Dir) const;
 	void SetHovered(int32 Drawer);

@@ -26,6 +26,9 @@ public:
 	/** 가장 위에 놓인 해당 종류 부품 */
 	int32 FindTopmost(int32 Kind) const;
 
+	/** Center에서 수평 거리 Radius 안의 같은 종류. 가까운 순 */
+	TArray<int32> FindNear(int32 Kind, const FVector2D& Center, double Radius) const;
+
 	/** 더미에서 꺼내고 현재 자세 반환 */
 	FTransform Take(int32 Item);
 	/** 현재 자세에서 Landing 위치의 더미로 되돌림 */
@@ -39,7 +42,7 @@ public:
 	/** 해당 부품이 이 위치에 놓일 때의 중심 높이 */
 	float GetRestHeight(int32 Item, const FVector2D& Location) const;
 	void SetHovered(int32 Item);
-	bool IsSettling() const { return !Moving.IsEmpty(); }
+	bool IsSettling() const { return bDirty || !Moving.IsEmpty(); }
 
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -81,6 +84,8 @@ private:
 	/** 아래에서 위로 쌓인 순서 */
 	TArray<int32> Order;
 	int32 NextRank = 0;
+	/** 쌓인 높이를 다시 계산해야 함. 여러 개를 함께 옮겨도 한 번만 계산 */
+	bool bDirty = false;
 	TArray<int32> Moving;
 	FMdlHeightField Field;
 	FRandomStream Random;

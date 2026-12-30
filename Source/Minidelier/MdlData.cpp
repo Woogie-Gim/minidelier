@@ -86,38 +86,9 @@ bool FMdlDatabase::Load(FString& OutError)
 		return false;
 	}
 
-	const TArray<TSharedPtr<FJsonValue>>* PartValues = nullptr;
-	const TSharedPtr<FJsonObject>* SizeClasses = nullptr;
-	if (!PartsRoot->TryGetArrayField(TEXT("parts"), PartValues) || !PartsRoot->TryGetObjectField(TEXT("sizeClasses"), SizeClasses))
+	if (!LoadParts(*PartsRoot, OutError))
 	{
-		OutError = TEXT("parts.json에 parts 또는 sizeClasses 없음");
 		return false;
-	}
-	for (const TSharedPtr<FJsonValue>& Value : *PartValues)
-	{
-		const TSharedPtr<FJsonObject> Object = Value->AsObject();
-		FString Id;
-		FMdlPartDef Part;
-		FVector RestAngles = FVector::ZeroVector;
-		if (!Object || !Object->TryGetStringField(TEXT("id"), Id) || !Object->TryGetStringField(TEXT("mesh"), Part.MeshPath)
-			|| !ReadVector(*Object, TEXT("size"), Part.Size) || !ReadVector(*Object, TEXT("rest"), RestAngles))
-		{
-			OutError = FString::Printf(TEXT("parts.json 항목 오류: %s"), *Id);
-			return false;
-		}
-		// 가장 긴 변은 소, 중, 대 중 하나
-		FString SizeClass;
-		double Longest = 0.0;
-		if (!Object->TryGetStringField(TEXT("sizeClass"), SizeClass) || !(*SizeClasses)->TryGetNumberField(SizeClass, Longest)
-			|| !FMath::IsNearlyEqual(Part.Size.GetMax(), Longest, 0.001))
-		{
-			OutError = FString::Printf(TEXT("parts.json %s의 크기가 sizeClass와 다름"), *Id);
-			return false;
-		}
-		Part.Id = FName(*Id);
-		Part.Rest = FRotator(RestAngles.X, RestAngles.Y, RestAngles.Z).Quaternion();
-		ReadFloat(*Object, TEXT("shade"), Part.Shade);
-		Parts.Add(MoveTemp(Part));
 	}
 
 	const TArray<TSharedPtr<FJsonValue>>* StageValues = nullptr;
@@ -139,7 +110,14 @@ bool FMdlDatabase::Load(FString& OutError)
 			return false;
 		}
 		Stage.Id = FName(*Id);
+		Stage.Number = Stages.Num() + 1;
 		Object->TryGetNumberField(TEXT("pileSeed"), Stage.PileSeed);
+		ReadFloat(*Object, TEXT("viewDistance"), Stage.ViewDistance);
+		const TArray<TSharedPtr<FJsonValue>>* ViewFocus = nullptr;
+		if (Object->TryGetArrayField(TEXT("viewFocus"), ViewFocus) && ViewFocus->Num() == 2)
+		{
+			Stage.ViewFocus = FVector2D((*ViewFocus)[0]->AsNumber(), (*ViewFocus)[1]->AsNumber());
+		}
 		for (const TSharedPtr<FJsonValue>& PartValue : *StageParts)
 		{
 			const TSharedPtr<FJsonObject> PartObject = PartValue->AsObject();
@@ -168,6 +146,60 @@ bool FMdlDatabase::Load(FString& OutError)
 	return LoadTools(*UpgradesRoot, OutError) && LoadHouses(*HousesRoot, OutError);
 }
 
+bool FMdlDatabase::LoadParts(const FJsonObject& Root, FString& OutError)
+{
+	const TArray<TSharedPtr<FJsonValue>>* PartValues = nullptr;
+	const TSharedPtr<FJsonObject>* SizeClasses = nullptr;
+	if (!Root.TryGetArrayField(TEXT("parts"), PartValues) || !Root.TryGetObjectField(TEXT("sizeClasses"), SizeClasses))
+	{
+		OutError = TEXT("parts.json에 parts 또는 sizeClasses 없음");
+		return false;
+	}
+	const TSharedPtr<FJsonObject>* Palette = nullptr;
+	Root.TryGetObjectField(TEXT("palette"), Palette);
+	for (const TSharedPtr<FJsonValue>& Value : *PartValues)
+	{
+		const TSharedPtr<FJsonObject> Object = Value->AsObject();
+		FString Id;
+		FMdlPartDef Part;
+		FVector RestAngles = FVector::ZeroVector;
+		if (!Object || !Object->TryGetStringField(TEXT("id"), Id) || !Object->TryGetStringField(TEXT("mesh"), Part.MeshPath)
+			|| !ReadVector(*Object, TEXT("size"), Part.Size) || !ReadVector(*Object, TEXT("rest"), RestAngles))
+		{
+			OutError = FString::Printf(TEXT("parts.json 항목 오류: %s"), *Id);
+			return false;
+		}
+		// 가장 긴 변은 소, 중, 대 중 하나
+		FString SizeClass;
+		double Longest = 0.0;
+		if (!Object->TryGetStringField(TEXT("sizeClass"), SizeClass) || !(*SizeClasses)->TryGetNumberField(SizeClass, Longest)
+			|| !FMath::IsNearlyEqual(Part.Size.GetMax(), Longest, 0.001))
+		{
+			OutError = FString::Printf(TEXT("parts.json %s의 크기가 sizeClass와 다름"), *Id);
+			return false;
+		}
+		Part.Id = FName(*Id);
+		Part.Rest = FRotator(RestAngles.X, RestAngles.Y, RestAngles.Z).Quaternion();
+		float Shade = 0.5f;
+		ReadFloat(*Object, TEXT("shade"), Shade);
+		Part.Color = FLinearColor(Shade, Shade, Shade);
+		// 색은 정해 둔 목록에서만 고름
+		FString ColorName;
+		if (Object->TryGetStringField(TEXT("color"), ColorName))
+		{
+			FString Hex;
+			if (!Palette || !(*Palette)->TryGetStringField(ColorName, Hex))
+			{
+				OutError = FString::Printf(TEXT("parts.json %s의 색이 palette에 없음: %s"), *Id, *ColorName);
+				return false;
+			}
+			Part.Color = FLinearColor(FColor::FromHex(Hex));
+		}
+		Parts.Add(MoveTemp(Part));
+	}
+	return true;
+}
+
 bool FMdlDatabase::LoadTools(const FJsonObject& Root, FString& OutError)
 {
 	const TArray<TSharedPtr<FJsonValue>>* ToolValues = nullptr;
@@ -189,6 +221,22 @@ bool FMdlDatabase::LoadTools(const FJsonObject& Root, FString& OutError)
 			return false;
 		}
 		Tool.Id = FName(*Id);
+		Object->TryGetStringField(TEXT("nameKey"), Tool.NameKey);
+		const TSharedPtr<FJsonObject>* Requires = nullptr;
+		if (Object->TryGetObjectField(TEXT("requires"), Requires))
+		{
+			FString RequiredId;
+			(*Requires)->TryGetStringField(TEXT("tool"), RequiredId);
+			(*Requires)->TryGetNumberField(TEXT("level"), Tool.RequiredLevel);
+			Tool.RequiredTool = FName(*RequiredId);
+			// 표에서 먼저 나온 도구만 조건으로 쓸 수 있음
+			const FMdlToolDef* Required = FindTool(Tool.RequiredTool);
+			if (!Required || Tool.RequiredLevel < 1 || Tool.RequiredLevel > Required->Costs.Num())
+			{
+				OutError = FString::Printf(TEXT("upgrades.json %s의 requires 오류"), *Id);
+				return false;
+			}
+		}
 		for (const TSharedPtr<FJsonValue>& Cost : *Costs)
 		{
 			Tool.Costs.Add(static_cast<int32>(Cost->AsNumber()));
@@ -198,19 +246,23 @@ bool FMdlDatabase::LoadTools(const FJsonObject& Root, FString& OutError)
 		{
 			for (const TSharedPtr<FJsonValue>& Effect : *Values)
 			{
-				Tool.Values.Add(static_cast<int32>(Effect->AsNumber()));
+				Tool.Values.Add(static_cast<float>(Effect->AsNumber()));
 			}
 		}
-		ReadFloat(*Object, TEXT("first"), Tool.First);
-		ReadFloat(*Object, TEXT("last"), Tool.Last);
+		if (!Tool.Values.IsEmpty() && Tool.Values.Num() != Tool.Costs.Num() && Tool.Values.Num() != Tool.Costs.Num() + 1)
+		{
+			OutError = FString::Printf(TEXT("upgrades.json %s의 values 수가 costs와 맞지 않음"), *Id);
+			return false;
+		}
 		Tools.Add(MoveTemp(Tool));
 	}
 
 	const FMdlToolDef* Palm = FindTool(TEXT("palm"));
 	const FMdlToolDef* Tweezers = FindTool(TEXT("tweezers"));
-	if (!Palm || Palm->Values.IsEmpty() || !Tweezers || Tweezers->First <= 0.f)
+	const FMdlToolDef* Magnet = FindTool(TEXT("magnet"));
+	if (!Palm || Palm->Values.IsEmpty() || !Tweezers || Tweezers->Values.IsEmpty() || !Magnet || Magnet->Values.IsEmpty())
 	{
-		OutError = TEXT("upgrades.json의 palm 또는 tweezers 값 없음");
+		OutError = TEXT("upgrades.json의 palm, tweezers, magnet 값 없음");
 		return false;
 	}
 	return true;
@@ -288,6 +340,12 @@ bool FMdlDatabase::LoadHouses(const FJsonObject& Root, FString& OutError)
 	return true;
 }
 
+float FMdlToolDef::GetValue(int32 Level) const
+{
+	const int32 Index = Values.Num() > Costs.Num() ? Level : Level - 1;
+	return Values.IsValidIndex(Index) ? Values[Index] : 0.f;
+}
+
 const FMdlToolDef* FMdlDatabase::FindTool(FName Id) const
 {
 	return Tools.FindByPredicate([Id](const FMdlToolDef& Tool) { return Tool.Id == Id; });
@@ -296,13 +354,13 @@ const FMdlToolDef* FMdlDatabase::FindTool(FName Id) const
 int32 FMdlDatabase::GetBaseHandCapacity() const
 {
 	const FMdlToolDef* Palm = FindTool(TEXT("palm"));
-	return Palm && !Palm->Values.IsEmpty() ? Palm->Values[0] : 1;
+	return Palm ? FMath::RoundToInt32(Palm->GetValue(0)) : 1;
 }
 
 float FMdlDatabase::GetBaseDepositInterval() const
 {
 	const FMdlToolDef* Tweezers = FindTool(TEXT("tweezers"));
-	return Tweezers ? Tweezers->First : 0.35f;
+	return Tweezers ? Tweezers->GetValue(0) : 0.35f;
 }
 
 const FMdlPartDef* FMdlDatabase::FindPart(FName Id) const

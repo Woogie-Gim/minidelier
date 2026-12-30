@@ -15,6 +15,21 @@ void FMdlSortSession::Init(const TArray<int32>& InKindCounts, int32 InHandCapaci
 	}
 }
 
+void FMdlSortSession::Restore(const TArray<int32>& InDeposited, int32 InCoins)
+{
+	Deposited = 0;
+	Assembled = 0;
+	SetCoins(InCoins);
+	for (int32 Index = 0; Index < Kinds.Num(); ++Index)
+	{
+		FKind& Kind = Kinds[Index];
+		Kind.Deposited = InDeposited.IsValidIndex(Index) ? FMath::Clamp(InDeposited[Index], 0, Kind.Total) : 0;
+		Kind.InPile = Kind.Total - Kind.Deposited;
+		Deposited += Kind.Deposited;
+		Assembled += Kind.InPile == 0 ? Kind.Total : 0;
+	}
+}
+
 bool FMdlSortSession::CanPick(int32 Kind) const
 {
 	return Kinds.IsValidIndex(Kind)

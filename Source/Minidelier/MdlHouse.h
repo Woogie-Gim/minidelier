@@ -23,6 +23,9 @@ public:
 	/** 부품 묶음을 날려 보내고 도착하면 InTargetStep까지 조립 */
 	void Deliver(int32 Kind, int32 Count, const FVector& From, int32 InTargetStep);
 
+	/** 저장한 진행을 연출 없이 되돌림. 첫 단계 전이면 마당에 둠 */
+	void Restore(const TArray<int32>& DoneKinds, int32 Step);
+
 	/** 부품 1개가 제자리에 놓일 때. 값은 이번 조립 안의 순서 */
 	FMdlHouseEvent OnPartPlaced;
 	/** 단계 조립이 끝났을 때. 값은 단계 번호 */
@@ -51,6 +54,7 @@ private:
 
 	/** 지금 놓인 받침 기준으로 내려앉은 자리 */
 	FTransform GetSlot(int32 Kind, int32 Slot) const;
+	double GetDrop(FName PartId) const;
 	void WritePart(const FPart& Part, const FTransform& Transform);
 	void StartAssembly();
 	void Move(FPart& Part, float Step);

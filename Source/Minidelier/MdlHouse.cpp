@@ -45,19 +45,52 @@ void AMdlHouse::Build(const TArray<FMdlPartDef>& InKinds, const FMdlHouseDef& In
 	}
 }
 
+double AMdlHouse::GetDrop(FName PartId) const
+{
+	for (const FMdlHousePart::FSupport& Support : House.Parts.FindChecked(PartId).Supports)
+	{
+		if (Support.On.IsNone())
+		{
+			return Support.Drop;
+		}
+		if (PlacedKinds.Contains(Support.On))
+		{
+			// 받침이 내려앉은 만큼 함께 내려감
+			return Support.Drop + GetDrop(Support.On);
+		}
+	}
+	return 0.0;
+}
+
 FTransform AMdlHouse::GetSlot(int32 Kind, int32 Slot) const
 {
 	const FMdlHousePart& Layout = House.Parts.FindChecked(Kinds[Kind].Id);
 	FTransform Result = Layout.Slots[Slot % Layout.Slots.Num()];
-	for (const FMdlHousePart::FSupport& Support : Layout.Supports)
+	Result.AddToTranslation(FVector(0.0, 0.0, -GetDrop(Kinds[Kind].Id)));
+	return Result;
+}
+
+void AMdlHouse::Restore(const TArray<int32>& DoneKinds, int32 Step)
+{
+	for (const int32 Kind : DoneKinds)
 	{
-		if (Support.On.IsNone() || PlacedKinds.Contains(Support.On))
+		Deliver(Kind, House.Parts.FindChecked(Kinds[Kind].Id).Slots.Num(), GetActorLocation(), Step);
+		if (Step > 0)
 		{
-			Result.AddToTranslation(FVector(0.0, 0.0, -Support.Drop));
-			break;
+			PlacedKinds.Add(Kinds[Kind].Id);
 		}
 	}
-	return Result;
+	for (FPart& Part : Parts)
+	{
+		Part.Phase = Step > 0 ? EPhase::Placed : EPhase::Waiting;
+		if (Step > 0)
+		{
+			Part.To = GetSlot(Part.Kind, Part.Slot);
+			Part.TargetZ = Part.To.GetLocation().Z;
+		}
+		WritePart(Part, Part.To);
+	}
+	ShownStep = TargetStep = Step;
 }
 
 void AMdlHouse::Deliver(int32 Kind, int32 Count, const FVector& From, int32 InTargetStep)
