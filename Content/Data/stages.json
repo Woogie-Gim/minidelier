@@ -1,0 +1,51 @@
+{
+  "stages": [
+    {
+      "id": "brick_well",
+      "number": 1,
+      "nameKey": "stage.brick_well",
+      "postcardKey": "stage.brick_well.postcard",
+      "rules": [
+        "shape"
+      ],
+      "averageMinutes": 10,
+      "maxMinutes": 13,
+      "houseSteps": 4,
+      "pileSeed": 1001,
+      "parts": [
+        {
+          "id": "brick",
+          "count": 15
+        },
+        {
+          "id": "cube",
+          "count": 15
+        },
+        {
+          "id": "plank",
+          "count": 15
+        },
+        {
+          "id": "stick",
+          "count": 15
+        },
+        {
+          "id": "disc",
+          "count": 15
+        },
+        {
+          "id": "barrel",
+          "count": 15
+        },
+        {
+          "id": "cone",
+          "count": 15
+        },
+        {
+          "id": "ball",
+          "count": 15
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "pitchStepSemitones": 0.5,
+  "pitchMaxSteps": 24,
+  "streakHoldSeconds": 8.0,
+  "holdStiffness": 420.0,
+  "holdDamping": 30.0,
+  "bounceSpeedUp": 230.0,
+  "bounceSpeedBack": 85.0
+}

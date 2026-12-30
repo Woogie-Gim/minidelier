@@ -1,0 +1,21 @@
+Key,Text
+stage.brick_well,벽돌 우물
+stage.brick_well.postcard,공방의 전 주인이 연습 삼아 남긴 첫 주문
+part.brick,벽돌
+part.cube,네모 돌
+part.plank,널빤지
+part.stick,막대
+part.disc,둥근 판
+part.barrel,나무통
+part.cone,고깔
+part.ball,구슬
+tool.palm,손바닥
+tool.tweezers,핀셋
+tool.magnet,자석
+tool.magnifier,돋보기
+tool.tray,분류 트레이
+tool.autosorter,자동 분류기
+hud.remaining,남은 부품 {0}
+hud.coins,코인 {0}
+hud.complete,{0} 완성!
+hud.restart,R 키를 누르면 다시 시작해요
