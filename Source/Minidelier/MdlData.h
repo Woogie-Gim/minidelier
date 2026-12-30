@@ -1,0 +1,125 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+class FJsonObject;
+class UStaticMesh;
+class UMaterialInterface;
+
+/** 부품 1종의 정의 */
+struct FMdlPartDef
+{
+	FName Id;
+	FString MeshPath;
+	/** 메시 기준 크기(cm) */
+	FVector Size = FVector::OneVector;
+	/** 바닥에 놓였을 때의 자세 */
+	FQuat Rest = FQuat::Identity;
+	float Shade = 0.5f;
+
+	UStaticMesh* LoadMesh() const;
+	/** 메시를 Size에 맞추는 배율 */
+	FVector GetMeshScale(const UStaticMesh* Mesh) const;
+	/** Rest 자세의 축 정렬 반크기 */
+	FVector GetRestExtent() const;
+	FLinearColor GetColor() const { return FLinearColor(Shade, Shade, Shade); }
+};
+
+/** 부품 1종의 집 조립 위치 */
+struct FMdlHousePart
+{
+	struct FSupport
+	{
+		/** 받침 부품. 없으면 바닥 */
+		FName On;
+		double Drop = 0.0;
+	};
+
+	TArray<FTransform> Slots;
+	/** 앞에 적힌 받침이 우선 */
+	TArray<FSupport> Supports;
+};
+
+struct FMdlHouseDef
+{
+	double BaseRadius = 20.0;
+	TMap<FName, FMdlHousePart> Parts;
+};
+
+struct FMdlStageDef
+{
+	FName Id;
+	FString NameKey;
+	int32 HouseSteps = 8;
+	/** 쏟아지는 위치를 정하는 고정 씨앗 */
+	int32 PileSeed = 1;
+	TArray<FName> PartIds;
+	TArray<int32> Counts;
+};
+
+/** 도구 1종의 강화 표 */
+struct FMdlToolDef
+{
+	FName Id;
+	int32 UnlockStage = 1;
+	TArray<int32> Costs;
+	/** 단계별 효과. 처음과 마지막만 정해진 도구는 First와 Last 사용 */
+	TArray<int32> Values;
+	float First = 0.f;
+	float Last = 0.f;
+};
+
+/** 손맛 수치 */
+struct FMdlTuning
+{
+	float PitchStepSemitones = 0.5f;
+	int32 PitchMaxSteps = 24;
+	float StreakHoldSeconds = 8.f;
+	float HoldStiffness = 420.f;
+	float HoldDamping = 30.f;
+	float BounceSpeedUp = 230.f;
+	float BounceSpeedBack = 85.f;
+};
+
+/** Content/Data의 JSON 묶음 */
+struct MINIDELIER_API FMdlDatabase
+{
+	TArray<FMdlPartDef> Parts;
+	TArray<FMdlStageDef> Stages;
+	FMdlTuning Tuning;
+	TArray<FMdlToolDef> Tools;
+	TMap<FName, FMdlHouseDef> Houses;
+
+	/** 실패하면 OutError에 원인 기록 */
+	bool Load(FString& OutError);
+	const FMdlPartDef* FindPart(FName Id) const;
+	const FMdlToolDef* FindTool(FName Id) const;
+	/** 강화 전 한 번에 드는 개수 */
+	int32 GetBaseHandCapacity() const;
+	/** 강화 전 서랍에 넣는 간격(초) */
+	float GetBaseDepositInterval() const;
+
+private:
+	bool LoadTools(const FJsonObject& Root, FString& OutError);
+	bool LoadHouses(const FJsonObject& Root, FString& OutError);
+};
+
+/** strings_언어.csv 문구. 없는 키는 한국어, 그다음 키 이름으로 대체 */
+class MINIDELIER_API FMdlStrings
+{
+public:
+	static bool Load(const FString& Language);
+	static FText Get(const FString& Key);
+
+private:
+	static bool ReadFile(const FString& Language, TMap<FString, FString>& OutTable);
+	static TMap<FString, FString> Table;
+};
+
+namespace MdlVisual
+{
+	/** 부품용 재질. 없으면 엔진 기본 도형 재질 */
+	UMaterialInterface* GetPartMaterial();
+	/** 방향이 있는 상자와 반직선 교차. 맞으면 거리 반환 */
+	bool RayBox(const FVector& Origin, const FVector& Dir, const FVector& Center, const FQuat& Rotation, const FVector& Extent, double& OutDistance);
+}

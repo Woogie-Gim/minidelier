@@ -1,0 +1,538 @@
+#include "MdlWorkbenchPawn.h"
+
+#include "Camera/CameraComponent.h"
+#include "Components/InputComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "InputCoreTypes.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "MdlDrawerCabinet.h"
+#include "MdlGameMode.h"
+#include "MdlPartPile.h"
+
+namespace
+{
+	const FVector DefaultFocus(12.0, -10.0, 0.0);
+	constexpr float ViewPitch = -60.f;
+	constexpr float FarDistance = 305.f;
+	constexpr float NearDistance = 130.f;
+	constexpr float MaxYaw = 45.f;
+	constexpr float HoldHeight = 14.f;
+
+#if !UE_BUILD_SHIPPING
+	FAutoConsoleCommandWithWorldAndArgs AutoPlayCommand(
+		TEXT("Mdl.Auto"),
+		TEXT("자동 진행. Mdl.Auto 0 으로 끔"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			const APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+			if (AMdlWorkbenchPawn* Pawn = Controller ? Cast<AMdlWorkbenchPawn>(Controller->GetPawn()) : nullptr)
+			{
+				Pawn->SetAutoPlay(Args.IsEmpty() || Args[0] != TEXT("0"));
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs HandCommand(
+		TEXT("Mdl.Hand"),
+		TEXT("한 번에 드는 개수 시험. Mdl.Hand 1, 3, 6"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			AMdlGameMode* Mode = World ? World->GetAuthGameMode<AMdlGameMode>() : nullptr;
+			const int32 Count = Args.IsEmpty() ? 0 : FCString::Atoi(*Args[0]);
+			if (Mode && (Count == 1 || Count == 3 || Count == 6))
+			{
+				Mode->GetSession().SetHandCapacity(Count);
+			}
+		}));
+#endif
+}
+
+AMdlWorkbenchPawn::AMdlWorkbenchPawn()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Camera->SetupAttachment(RootComponent);
+	Camera->SetFieldOfView(35.f);
+	Camera->bUsePawnControlRotation = false;
+
+	// 노출 고정
+	FPostProcessSettings& Post = Camera->PostProcessSettings;
+	Post.bOverride_AutoExposureMethod = true;
+	Post.AutoExposureMethod = AEM_Manual;
+	Post.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
+	Post.AutoExposureApplyPhysicalCameraExposure = false;
+	Post.bOverride_AutoExposureBias = true;
+	Post.AutoExposureBias = 0.f;
+
+	Focus = FocusTarget = DefaultFocus;
+	Distance = DistanceTarget = FarDistance;
+}
+
+void AMdlWorkbenchPawn::BeginPlay()
+{
+	Super::BeginPlay();
+	GameMode = GetWorld()->GetAuthGameMode<AMdlGameMode>();
+	SetActorLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
+
+	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	{
+		PlayerController->SetShowMouseCursor(true);
+		FInputModeGameAndUI Mode;
+		Mode.SetHideCursorDuringCapture(false);
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		PlayerController->SetInputMode(Mode);
+	}
+	UpdateCamera(0.f);
+}
+
+void AMdlWorkbenchPawn::SetupPlayerInputComponent(UInputComponent* Input)
+{
+	Super::SetupPlayerInputComponent(Input);
+	Input->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AMdlWorkbenchPawn::PressPrimary);
+	Input->BindKey(EKeys::LeftMouseButton, IE_DoubleClick, this, &AMdlWorkbenchPawn::PressPrimary);
+	Input->BindKey(EKeys::LeftMouseButton, IE_Released, this, &AMdlWorkbenchPawn::ReleasePrimary);
+	Input->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &AMdlWorkbenchPawn::PressSecondary);
+	Input->BindKey(EKeys::MiddleMouseButton, IE_Pressed, this, &AMdlWorkbenchPawn::PressRotate);
+	Input->BindKey(EKeys::MiddleMouseButton, IE_Released, this, &AMdlWorkbenchPawn::ReleaseRotate);
+	Input->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AMdlWorkbenchPawn::ZoomIn);
+	Input->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AMdlWorkbenchPawn::ZoomOut);
+	Input->BindKey(EKeys::R, IE_Pressed, this, &AMdlWorkbenchPawn::Restart);
+}
+
+bool AMdlWorkbenchPawn::GetRay(const FVector2D& Screen, FVector& Origin, FVector& Dir) const
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	return PlayerController && PlayerController->DeprojectScreenPositionToWorld(Screen.X, Screen.Y, Origin, Dir);
+}
+
+bool AMdlWorkbenchPawn::GetCursorRay(FVector& Origin, FVector& Dir) const
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	return PlayerController && PlayerController->DeprojectMousePositionToWorld(Origin, Dir);
+}
+
+void AMdlWorkbenchPawn::PressPrimary()
+{
+	FVector Origin;
+	FVector Dir;
+	if (!GameMode || !GameMode->IsReady() || !GetCursorRay(Origin, Dir))
+	{
+		return;
+	}
+
+	if (DepositDrawer != INDEX_NONE)
+	{
+		// 넣기가 끝나면 이어서 집을 수 있게 누름만 기억
+		bDragging = true;
+		return;
+	}
+	if (!Held.IsEmpty())
+	{
+		const int32 Drawer = GameMode->GetCabinet()->Trace(Origin, Dir);
+		if (Drawer != INDEX_NONE)
+		{
+			BeginDeposit(Drawer);
+			return;
+		}
+	}
+
+	bDragging = true;
+	const int32 Item = GameMode->GetPile()->Trace(Origin, Dir, GameMode->GetSession().GetHeldKind());
+	if (Item != INDEX_NONE && !PickItem(Item))
+	{
+		// 더 들 수 없음을 작게 알림
+		GameMode->PlaySfx(TEXT("drop"), 0.7f, 0.5f);
+	}
+}
+
+void AMdlWorkbenchPawn::ReleasePrimary()
+{
+	bDragging = false;
+}
+
+void AMdlWorkbenchPawn::PressSecondary()
+{
+	if (!GameMode || !GameMode->IsReady())
+	{
+		return;
+	}
+
+	DepositDrawer = INDEX_NONE;
+	bDragging = false;
+	if (Held.IsEmpty())
+	{
+		return;
+	}
+
+	for (const FHeld& Part : Held)
+	{
+		// 겹쳐 떨어지지 않게 손 위치를 기준으로 벌림
+		const FVector2D Center(HoldPoint);
+		const FVector2D Landing = Center + (FVector2D(Part.Location) - Center) * 2.2;
+		GameMode->GetPile()->Return(Part.Item, FTransform(Part.Rotation, Part.Location, Part.Scale), Landing);
+		ReleaseMesh(Part.Component);
+	}
+	Held.Reset();
+	GameMode->GetSession().DropAll();
+	GameMode->PlaySfx(TEXT("drop"));
+}
+
+void AMdlWorkbenchPawn::PressRotate()
+{
+	bRotating = true;
+}
+
+void AMdlWorkbenchPawn::ReleaseRotate()
+{
+	bRotating = false;
+}
+
+void AMdlWorkbenchPawn::ZoomIn()
+{
+	Zoom(0.86f);
+}
+
+void AMdlWorkbenchPawn::ZoomOut()
+{
+	Zoom(1.f / 0.86f);
+}
+
+void AMdlWorkbenchPawn::Restart()
+{
+	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	{
+		PlayerController->RestartLevel();
+	}
+}
+
+void AMdlWorkbenchPawn::Zoom(float Factor)
+{
+	const float Old = DistanceTarget;
+	DistanceTarget = FMath::Clamp(Old * Factor, NearDistance, FarDistance);
+	if (DistanceTarget < Old)
+	{
+		// 커서가 가리키는 곳으로 다가감
+		FVector Origin;
+		FVector Dir;
+		if (GetCursorRay(Origin, Dir) && Dir.Z < -0.05)
+		{
+			FVector Ground = Origin - Dir * (Origin.Z / Dir.Z);
+			Ground.X = FMath::Clamp(Ground.X, -45.0, 60.0);
+			Ground.Y = FMath::Clamp(Ground.Y, -85.0, 65.0);
+			FocusTarget = FMath::Lerp(Ground, FocusTarget, static_cast<double>(DistanceTarget / Old));
+		}
+	}
+	else if (DistanceTarget > Old)
+	{
+		// 멀어지면 기본 위치로 복귀
+		FocusTarget = FMath::Lerp(DefaultFocus, FocusTarget, static_cast<double>((FarDistance - DistanceTarget) / (FarDistance - Old)));
+	}
+}
+
+void AMdlWorkbenchPawn::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	FVector2D Cursor = LastCursor;
+	const bool bHasCursor = PlayerController && PlayerController->GetMousePosition(Cursor.X, Cursor.Y);
+	if (bRotating && bHasCursor)
+	{
+		ViewYawTarget = FMath::Clamp(ViewYawTarget + static_cast<float>(Cursor.X - LastCursor.X) * 0.2f, -MaxYaw, MaxYaw);
+	}
+	UpdateCamera(DeltaSeconds);
+
+	if (GameMode && GameMode->IsReady())
+	{
+		if (bHasCursor && !bAutoPlay)
+		{
+			FVector Origin;
+			FVector Dir;
+			if (GetRay(Cursor, Origin, Dir) && Dir.Z < -0.05)
+			{
+				HoldPoint = Origin + Dir * ((HoldHeight - Origin.Z) / Dir.Z);
+			}
+			UpdateDragPick();
+			UpdateHover();
+		}
+		UpdateAutoPlay(DeltaSeconds);
+		UpdateDeposit(DeltaSeconds);
+		UpdateHeld(FMath::Min(DeltaSeconds, 0.1f));
+		UpdateBounces(DeltaSeconds);
+
+		StreakTimer += DeltaSeconds;
+		if (StreakTimer > GameMode->GetTuning().StreakHoldSeconds)
+		{
+			GameMode->GetSession().ResetStreak();
+		}
+	}
+	LastCursor = Cursor;
+}
+
+void AMdlWorkbenchPawn::UpdateCamera(float DeltaSeconds)
+{
+	const float Alpha = DeltaSeconds > 0.f ? 1.f - FMath::Exp(-12.f * DeltaSeconds) : 1.f;
+	Focus = FMath::Lerp(Focus, FocusTarget, static_cast<double>(Alpha));
+	Distance = FMath::Lerp(Distance, DistanceTarget, Alpha);
+	ViewYaw = FMath::Lerp(ViewYaw, ViewYawTarget, Alpha);
+	const FRotator Rotation(ViewPitch, ViewYaw, 0.f);
+	Camera->SetWorldLocationAndRotation(Focus - Rotation.Vector() * Distance, Rotation);
+}
+
+void AMdlWorkbenchPawn::UpdateHover()
+{
+	int32 Item = INDEX_NONE;
+	int32 Drawer = INDEX_NONE;
+	FVector Origin;
+	FVector Dir;
+	if (GetCursorRay(Origin, Dir))
+	{
+		const FMdlSortSession& Session = GameMode->GetSession();
+		Drawer = Held.IsEmpty() ? INDEX_NONE : GameMode->GetCabinet()->Trace(Origin, Dir);
+		if (Drawer == INDEX_NONE)
+		{
+			Item = GameMode->GetPile()->Trace(Origin, Dir, Session.GetHeldKind());
+			if (Item != INDEX_NONE && !Session.CanPick(GameMode->GetPile()->GetKind(Item)))
+			{
+				Item = INDEX_NONE;
+			}
+		}
+	}
+	GameMode->GetPile()->SetHovered(Item);
+	GameMode->GetCabinet()->SetHovered(Drawer);
+}
+
+void AMdlWorkbenchPawn::UpdateDragPick()
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	FVector2D Cursor;
+	if (!bDragging || DepositDrawer != INDEX_NONE || !PlayerController || !PlayerController->GetMousePosition(Cursor.X, Cursor.Y))
+	{
+		return;
+	}
+
+	// 빠르게 움직여도 지나친 부품을 놓치지 않게 경로를 나눠 검사
+	const int32 Samples = FMath::Clamp(FMath::CeilToInt32(FVector2D::Distance(LastCursor, Cursor) / 14.0), 1, 12);
+	for (int32 Index = 1; Index <= Samples; ++Index)
+	{
+		const FMdlSortSession& Session = GameMode->GetSession();
+		if (Session.GetHeldCount() >= Session.GetHandCapacity())
+		{
+			return;
+		}
+		FVector Origin;
+		FVector Dir;
+		if (GetRay(FMath::Lerp(LastCursor, Cursor, static_cast<double>(Index) / Samples), Origin, Dir))
+		{
+			const int32 Item = GameMode->GetPile()->Trace(Origin, Dir, Session.GetHeldKind());
+			if (Item != INDEX_NONE)
+			{
+				PickItem(Item);
+			}
+		}
+	}
+}
+
+bool AMdlWorkbenchPawn::PickItem(int32 Item)
+{
+	AMdlPartPile* Pile = GameMode->GetPile();
+	const int32 Kind = Pile->GetKind(Item);
+	if (!GameMode->GetSession().TryPick(Kind))
+	{
+		return false;
+	}
+
+	const FTransform From = Pile->Take(Item);
+	FHeld& Part = Held.AddDefaulted_GetRef();
+	Part.Component = AcquireMesh(Kind, false);
+	Part.Item = Item;
+	Part.Location = From.GetLocation();
+	Part.Rotation = From.GetRotation();
+	Part.Scale = From.GetScale3D();
+	Part.Velocity = FVector(0.0, 0.0, 120.0);
+	Meshes[Part.Component]->SetWorldTransform(From);
+	GameMode->PlaySfx(TEXT("pick"), 0.94f + 0.06f * Held.Num());
+	return true;
+}
+
+void AMdlWorkbenchPawn::BeginDeposit(int32 Drawer)
+{
+	DepositDrawer = Drawer;
+	UpdateDeposit(0.f);
+}
+
+void AMdlWorkbenchPawn::DepositOne()
+{
+	FMdlSortSession& Session = GameMode->GetSession();
+	const EMdlDepositResult Result = Held.IsEmpty() ? EMdlDepositResult::Ignored : Session.TryDeposit(DepositDrawer);
+	if (Result == EMdlDepositResult::Ignored)
+	{
+		DepositDrawer = INDEX_NONE;
+		return;
+	}
+
+	const FHeld Part = Held.Pop();
+	if (Result == EMdlDepositResult::Wrong)
+	{
+		GameMode->GetCabinet()->Reject(DepositDrawer);
+		GameMode->PlaySfx(TEXT("wrong"), FMath::FRandRange(0.95f, 1.05f));
+		Bounce(Part, DepositDrawer);
+	}
+	else
+	{
+		const FMdlTuning& Tuning = GameMode->GetTuning();
+		const int32 Steps = FMath::Clamp(Session.GetStreak() - 1, 0, Tuning.PitchMaxSteps);
+		GameMode->PlaySfx(TEXT("place"), FMath::Pow(2.f, Steps * Tuning.PitchStepSemitones / 12.f));
+		GameMode->GetCabinet()->Receive(DepositDrawer, FTransform(Part.Rotation, Part.Location, Part.Scale), Result != EMdlDepositResult::Correct);
+		StreakTimer = 0.f;
+	}
+	ReleaseMesh(Part.Component);
+
+	if (Held.IsEmpty())
+	{
+		DepositDrawer = INDEX_NONE;
+	}
+}
+
+void AMdlWorkbenchPawn::UpdateDeposit(float DeltaSeconds)
+{
+	DepositCooldown = FMath::Max(0.f, DepositCooldown - DeltaSeconds);
+	if (DepositDrawer != INDEX_NONE && DepositCooldown <= 0.f)
+	{
+		DepositOne();
+		DepositCooldown = GameMode->GetDepositInterval();
+	}
+}
+
+void AMdlWorkbenchPawn::UpdateHeld(float DeltaSeconds)
+{
+	const FMdlTuning& Tuning = GameMode->GetTuning();
+	const int32 Substeps = FMath::Max(1, FMath::CeilToInt32(DeltaSeconds * 120.f));
+	const double Step = DeltaSeconds / Substeps;
+	for (int32 Index = 0; Index < Held.Num(); ++Index)
+	{
+		FHeld& Part = Held[Index];
+		const FMdlPartDef& Kind = GameMode->GetKind(GameMode->GetPile()->GetKind(Part.Item));
+		const double Angle = Index * 2.399963;
+		const double Radius = 1.7 * FMath::Sqrt(static_cast<double>(Index));
+		const FVector Target = HoldPoint + FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, Index * 0.7);
+		for (int32 Substep = 0; Substep < Substeps; ++Substep)
+		{
+			Part.Velocity += ((Target - Part.Location) * Tuning.HoldStiffness - Part.Velocity * Tuning.HoldDamping) * Step;
+			Part.Location += Part.Velocity * Step;
+		}
+
+		// 움직이는 반대쪽으로 기울어짐
+		const FVector Flat(Part.Velocity.X, Part.Velocity.Y, 0.0);
+		const double Lean = FMath::Min(Flat.Size() * 0.0022, 0.55);
+		const FQuat Sway(FVector::CrossProduct(FVector::UpVector, Flat.GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector)), Lean);
+		const FQuat TargetRotation = Sway * FQuat(FVector::UpVector, 0.35 + Index * 0.25) * Kind.Rest;
+		Part.Rotation = FQuat::Slerp(Part.Rotation, TargetRotation, 1.0 - FMath::Exp(-16.0 * DeltaSeconds)).GetNormalized();
+		Meshes[Part.Component]->SetWorldLocationAndRotation(Part.Location, Part.Rotation);
+	}
+}
+
+void AMdlWorkbenchPawn::Bounce(const FHeld& Part, int32 Drawer)
+{
+	const FMdlTuning& Tuning = GameMode->GetTuning();
+	const FVector Start = GameMode->GetCabinet()->GetMouth(Drawer) + FVector(FMath::FRandRange(-2.f, 2.f), FMath::FRandRange(-3.f, 3.f), FMath::FRandRange(0.f, 3.f));
+
+	FBounce& Item = Bounces.AddDefaulted_GetRef();
+	Item.Item = Part.Item;
+	Item.Component = AcquireMesh(GameMode->GetPile()->GetKind(Part.Item), true);
+	UStaticMeshComponent* Mesh = Meshes[Item.Component];
+	Mesh->SetWorldTransform(FTransform(Part.Rotation, Start, Part.Scale), false, nullptr, ETeleportType::TeleportPhysics);
+	Mesh->SetSimulatePhysics(true);
+	Mesh->SetPhysicsLinearVelocity(FVector(
+		-Tuning.BounceSpeedBack * FMath::FRandRange(0.8f, 1.2f),
+		(12.0 - Start.Y) * 0.9 + FMath::FRandRange(-20.f, 20.f),
+		Tuning.BounceSpeedUp * FMath::FRandRange(0.9f, 1.1f)));
+	Mesh->SetPhysicsAngularVelocityInDegrees(FMath::VRand() * 500.0);
+}
+
+void AMdlWorkbenchPawn::UpdateBounces(float DeltaSeconds)
+{
+	AMdlPartPile* Pile = GameMode->GetPile();
+	for (int32 Index = Bounces.Num() - 1; Index >= 0; --Index)
+	{
+		FBounce& Item = Bounces[Index];
+		Item.Time += DeltaSeconds;
+		const UStaticMeshComponent* Mesh = Meshes[Item.Component];
+		const FVector Location = Mesh->GetComponentLocation();
+		const bool bFalling = Item.Time > 0.15f && Mesh->GetPhysicsLinearVelocity().Z <= 0.0;
+		const bool bTouching = Location.X < 21.0 && Location.Z <= Pile->GetRestHeight(Item.Item, FVector2D(Location)) + 0.3;
+		if ((bFalling && bTouching) || Item.Time > 1.5f)
+		{
+			Pile->Return(Item.Item, Mesh->GetComponentTransform(), FVector2D(Location));
+			GameMode->PlaySfx(TEXT("drop"), FMath::FRandRange(1.1f, 1.3f), 0.6f);
+			ReleaseMesh(Item.Component);
+			Bounces.RemoveAtSwap(Index);
+		}
+	}
+}
+
+void AMdlWorkbenchPawn::UpdateAutoPlay(float DeltaSeconds)
+{
+	AutoTimer += DeltaSeconds;
+	FMdlSortSession& Session = GameMode->GetSession();
+	if (!bAutoPlay || DepositDrawer != INDEX_NONE || AutoTimer < 0.08f || Session.IsStageComplete())
+	{
+		return;
+	}
+	AutoTimer = 0.f;
+
+	int32 Kind = Session.GetHeldKind();
+	if (Kind == INDEX_NONE)
+	{
+		Kind = FMath::RandHelper(Session.GetNumKinds());
+	}
+	const int32 Item = Session.CanPick(Kind) ? GameMode->GetPile()->FindTopmost(Kind) : INDEX_NONE;
+	if (Item != INDEX_NONE)
+	{
+		PickItem(Item);
+		return;
+	}
+	if (Held.IsEmpty())
+	{
+		return;
+	}
+
+	// 열 번에 한 번은 일부러 틀림
+	int32 Drawer = Kind;
+	const int32 Other = FMath::RandHelper(Session.GetNumKinds());
+	if (FMath::FRand() < 0.1f && !Session.IsKindComplete(Other))
+	{
+		Drawer = Other;
+	}
+	BeginDeposit(Drawer);
+}
+
+int32 AMdlWorkbenchPawn::AcquireMesh(int32 Kind, bool bPhysics)
+{
+	const FMdlPartDef& Part = GameMode->GetKind(Kind);
+	UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this);
+	Mesh->SetMobility(EComponentMobility::Movable);
+	Mesh->SetStaticMesh(Part.LoadMesh());
+	Mesh->SetCollisionProfileName(bPhysics ? TEXT("PhysicsActor") : TEXT("NoCollision"));
+	Mesh->SetUseCCD(bPhysics);
+	Mesh->RegisterComponent();
+	Mesh->CreateDynamicMaterialInstance(0, MdlVisual::GetPartMaterial())->SetVectorParameterValue(TEXT("Color"), Part.GetColor());
+
+	const int32 Free = Meshes.IndexOfByKey(nullptr);
+	if (Free != INDEX_NONE)
+	{
+		Meshes[Free] = Mesh;
+		return Free;
+	}
+	return Meshes.Add(Mesh);
+}
+
+void AMdlWorkbenchPawn::ReleaseMesh(int32 Index)
+{
+	Meshes[Index]->DestroyComponent();
+	Meshes[Index] = nullptr;
+}

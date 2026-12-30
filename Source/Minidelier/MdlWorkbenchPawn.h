@@ -1,0 +1,102 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Pawn.h"
+#include "MdlWorkbenchPawn.generated.h"
+
+class AMdlGameMode;
+class UCameraComponent;
+class UStaticMeshComponent;
+
+/** 고정 카메라와 마우스 조작. 손에 든 부품과 튕긴 부품을 움직임 */
+UCLASS()
+class AMdlWorkbenchPawn : public APawn
+{
+	GENERATED_BODY()
+
+public:
+	AMdlWorkbenchPawn();
+
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
+
+	/** 성능 측정과 동작 확인용 자동 진행 */
+	void SetAutoPlay(bool bEnable) { bAutoPlay = bEnable; }
+
+private:
+	struct FHeld
+	{
+		int32 Component = 0;
+		int32 Item = 0;
+		FVector Location;
+		FVector Velocity = FVector::ZeroVector;
+		FQuat Rotation;
+		FVector Scale;
+	};
+
+	struct FBounce
+	{
+		int32 Component = 0;
+		int32 Item = 0;
+		float Time = 0.f;
+	};
+
+	void PressPrimary();
+	void ReleasePrimary();
+	void PressSecondary();
+	void PressRotate();
+	void ReleaseRotate();
+	void ZoomIn();
+	void ZoomOut();
+	void Restart();
+
+	void Zoom(float Factor);
+	bool GetCursorRay(FVector& Origin, FVector& Dir) const;
+	bool GetRay(const FVector2D& Screen, FVector& Origin, FVector& Dir) const;
+	void UpdateCamera(float DeltaSeconds);
+	void UpdateHover();
+	void UpdateDragPick();
+	void UpdateDeposit(float DeltaSeconds);
+	void UpdateHeld(float DeltaSeconds);
+	void UpdateBounces(float DeltaSeconds);
+	void UpdateAutoPlay(float DeltaSeconds);
+
+	bool PickItem(int32 Item);
+	void BeginDeposit(int32 Drawer);
+	void DepositOne();
+	void Bounce(const FHeld& Part, int32 Drawer);
+
+	int32 AcquireMesh(int32 Kind, bool bPhysics);
+	void ReleaseMesh(int32 Index);
+
+	UPROPERTY()
+	TObjectPtr<UCameraComponent> Camera;
+	/** 손과 튕김에 쓰는 메시. 빈 칸은 재사용 */
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Meshes;
+	UPROPERTY()
+	TObjectPtr<AMdlGameMode> GameMode;
+
+	TArray<FHeld> Held;
+	TArray<FBounce> Bounces;
+	FVector HoldPoint = FVector(-12.0, 12.0, 14.0);
+
+	int32 DepositDrawer = INDEX_NONE;
+	/** 다음 부품을 넣을 수 있을 때까지 남은 시간 */
+	float DepositCooldown = 0.f;
+	float StreakTimer = 0.f;
+	bool bDragging = false;
+	bool bRotating = false;
+	FVector2D LastCursor = FVector2D::ZeroVector;
+
+	FVector Focus;
+	FVector FocusTarget;
+	float Distance = 0.f;
+	float DistanceTarget = 0.f;
+	float ViewYaw = 0.f;
+	float ViewYawTarget = 0.f;
+
+	bool bAutoPlay = false;
+	float AutoTimer = 0.f;
+};

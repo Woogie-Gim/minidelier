@@ -1,0 +1,77 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "MdlData.h"
+#include "MdlHeightField.h"
+#include "MdlPartPile.generated.h"
+
+class UInstancedStaticMeshComponent;
+
+/** 부품 더미. 물리 없이 높이 격자로 쌓고 인스턴스로 그림 */
+UCLASS()
+class AMdlPartPile : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AMdlPartPile();
+
+	void Build(const TArray<FMdlPartDef>& InKinds, const TArray<int32>& Counts, int32 Seed);
+
+	/** 반직선에 처음 맞는 부품. PreferKind를 주면 그 종류를 조금 너그럽게 판정 */
+	int32 Trace(const FVector& Origin, const FVector& Dir, int32 PreferKind = INDEX_NONE) const;
+	int32 GetKind(int32 Item) const { return Items[Item].Kind; }
+	/** 가장 위에 놓인 해당 종류 부품 */
+	int32 FindTopmost(int32 Kind) const;
+
+	/** 더미에서 꺼내고 현재 자세 반환 */
+	FTransform Take(int32 Item);
+	/** 현재 자세에서 Landing 위치의 더미로 되돌림 */
+	void Return(int32 Item, const FTransform& From, const FVector2D& Landing);
+
+	/** 해당 부품이 이 위치에 놓일 때의 중심 높이 */
+	float GetRestHeight(int32 Item, const FVector2D& Location) const;
+	void SetHovered(int32 Item);
+	bool IsSettling() const { return !Moving.IsEmpty(); }
+
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	struct FItem
+	{
+		int32 Kind = 0;
+		int32 Instance = 0;
+		FVector Location = FVector::ZeroVector;
+		FQuat Rotation = FQuat::Identity;
+		FVector2D Home = FVector2D::ZeroVector;
+		double Yaw = 0.0;
+		/** 더미가 흐트러져 보이게 하는 기울기 */
+		FQuat Tilt = FQuat::Identity;
+		float TargetZ = 0.f;
+		float VelocityZ = 0.f;
+		float Delay = 0.f;
+		bool bInPile = false;
+		bool bMoving = false;
+	};
+
+	FVector2D ClampHome(const FVector2D& Location) const;
+	FQuat GetTargetRotation(const FItem& Item) const;
+	void Settle();
+	void WriteInstance(const FItem& Item);
+	void RandomizePose(FItem& Item);
+
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Meshes;
+
+	TArray<FMdlPartDef> Kinds;
+	TArray<FVector> RestExtents;
+	TArray<FVector> Scales;
+	TArray<FItem> Items;
+	/** 아래에서 위로 쌓인 순서 */
+	TArray<int32> Order;
+	TArray<int32> Moving;
+	FMdlHeightField Field;
+	FRandomStream Random;
+	int32 Hovered = INDEX_NONE;
+};

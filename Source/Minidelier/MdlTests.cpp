@@ -1,0 +1,208 @@
+#include "MdlData.h"
+#include "MdlHeightField.h"
+#include "MdlSortSession.h"
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+namespace
+{
+	constexpr EAutomationTestFlags TestFlags = EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter;
+
+	/** 더미와 손과 서랍의 합이 전체와 같은지 */
+	bool IsConserved(const FMdlSortSession& Session)
+	{
+		int32 Sum = Session.GetHeldCount();
+		for (int32 Kind = 0; Kind < Session.GetNumKinds(); ++Kind)
+		{
+			Sum += Session.GetInPile(Kind) + Session.GetDeposited(Kind);
+		}
+		return Sum == Session.GetTotal();
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlSessionPickTest, "Minidelier.SortSession.Pick", TestFlags)
+bool FMdlSessionPickTest::RunTest(const FString& Parameters)
+{
+	FMdlSortSession Session;
+	Session.Init({ 3, 1 }, 2, 4);
+
+	TestFalse(TEXT("없는 종류는 집지 못함"), Session.TryPick(5));
+	TestTrue(TEXT("첫 부품 집기"), Session.TryPick(0));
+	TestFalse(TEXT("다른 종류는 함께 못 듦"), Session.TryPick(1));
+	TestTrue(TEXT("같은 종류 연속 집기"), Session.TryPick(0));
+	TestFalse(TEXT("손 용량 초과"), Session.TryPick(0));
+	TestEqual(TEXT("더미 수량"), Session.GetInPile(0), 1);
+	TestTrue(TEXT("수량 보존"), IsConserved(Session));
+
+	TestEqual(TEXT("내려놓은 수"), Session.DropAll(), 2);
+	TestEqual(TEXT("더미로 복귀"), Session.GetInPile(0), 3);
+	TestEqual(TEXT("손 비움"), Session.GetHeldKind(), static_cast<int32>(INDEX_NONE));
+	TestEqual(TEXT("빈손 내려놓기"), Session.DropAll(), 0);
+
+	Session.SetHandCapacity(3);
+	TestTrue(TEXT("용량을 늘리면 3개까지"), Session.TryPick(0) && Session.TryPick(0) && Session.TryPick(0));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlSessionDepositTest, "Minidelier.SortSession.Deposit", TestFlags)
+bool FMdlSessionDepositTest::RunTest(const FString& Parameters)
+{
+	FMdlSortSession Session;
+	Session.Init({ 2, 2 }, 5, 4);
+
+	TestTrue(TEXT("빈손 넣기는 무시"), Session.TryDeposit(0) == EMdlDepositResult::Ignored);
+	Session.TryPick(0);
+	Session.TryPick(0);
+	TestTrue(TEXT("없는 서랍은 무시"), Session.TryDeposit(9) == EMdlDepositResult::Ignored);
+	TestEqual(TEXT("무시하면 손에 유지"), Session.GetHeldCount(), 2);
+
+	TestTrue(TEXT("정답"), Session.TryDeposit(0) == EMdlDepositResult::Correct);
+	TestEqual(TEXT("코인 1개"), Session.GetCoins(), 1);
+	TestEqual(TEXT("연속 1"), Session.GetStreak(), 1);
+
+	TestTrue(TEXT("오답"), Session.TryDeposit(1) == EMdlDepositResult::Wrong);
+	TestEqual(TEXT("오답은 코인 유지"), Session.GetCoins(), 1);
+	TestEqual(TEXT("오답은 연속 초기화"), Session.GetStreak(), 0);
+	TestEqual(TEXT("오답 부품은 더미로"), Session.GetInPile(0), 1);
+	TestEqual(TEXT("남은 수"), Session.GetRemaining(), 3);
+	TestTrue(TEXT("수량 보존"), IsConserved(Session));
+
+	Session.TryPick(0);
+	TestTrue(TEXT("종류 완료"), Session.TryDeposit(0) == EMdlDepositResult::KindCompleted);
+	TestTrue(TEXT("완료 표시"), Session.IsKindComplete(0));
+	TestFalse(TEXT("스테이지는 진행 중"), Session.IsStageComplete());
+	TestEqual(TEXT("절반이면 2단계"), Session.GetHouseStep(), 2);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlSessionStageTest, "Minidelier.SortSession.FullStage", TestFlags)
+bool FMdlSessionStageTest::RunTest(const FString& Parameters)
+{
+	FMdlDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("데이터 읽기"), Database.Load(Error)))
+	{
+		AddError(Error);
+		return false;
+	}
+
+	const FMdlStageDef& Stage = Database.Stages[0];
+	FMdlSortSession Session;
+	Session.Init(Stage.Counts, Database.GetBaseHandCapacity(), Stage.HouseSteps);
+	TestEqual(TEXT("1스테이지 부품 수"), Session.GetTotal(), 120);
+	TestEqual(TEXT("1스테이지 종류 수"), Session.GetNumKinds(), 8);
+	TestEqual(TEXT("1스테이지 집 단계"), Session.GetHouseSteps(), 4);
+
+	// 오답을 섞어 끝까지 진행
+	FRandomStream Random(7);
+	int32 Guard = 0;
+	int32 KindsDone = 0;
+	int32 StagesDone = 0;
+	int32 LastStep = 0;
+	while (!Session.IsStageComplete() && ++Guard < 100000)
+	{
+		const int32 Kind = Random.RandHelper(Session.GetNumKinds());
+		while (Session.TryPick(Kind)) {}
+		while (Session.GetHeldCount() > 0)
+		{
+			const int32 Drawer = Random.FRand() < 0.2f ? Random.RandHelper(Session.GetNumKinds()) : Kind;
+			const EMdlDepositResult Result = Session.TryDeposit(Drawer);
+			KindsDone += Result == EMdlDepositResult::KindCompleted || Result == EMdlDepositResult::StageCompleted;
+			StagesDone += Result == EMdlDepositResult::StageCompleted;
+		}
+		if (!IsConserved(Session) || Session.GetHouseStep() < LastStep)
+		{
+			AddError(TEXT("수량 또는 집 단계가 어긋남"));
+			return false;
+		}
+		LastStep = Session.GetHouseStep();
+	}
+
+	TestTrue(TEXT("스테이지 완료"), Session.IsStageComplete());
+	TestEqual(TEXT("종류 완료 횟수"), KindsDone, 8);
+	TestEqual(TEXT("스테이지 완료 횟수"), StagesDone, 1);
+	TestEqual(TEXT("코인은 부품 수와 같음"), Session.GetCoins(), 120);
+	TestEqual(TEXT("남은 부품 없음"), Session.GetRemaining(), 0);
+	TestEqual(TEXT("집 완성"), Session.GetHouseStep(), 4);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlSessionHouseStepTest, "Minidelier.SortSession.HouseStep", TestFlags)
+bool FMdlSessionHouseStepTest::RunTest(const FString& Parameters)
+{
+	// 8종 균등이면 한 종류마다 12.5%
+	FMdlSortSession Session;
+	Session.Init({ 1, 1, 1, 1, 1, 1, 1, 1 }, 1, 8);
+	for (int32 Kind = 0; Kind < 8; ++Kind)
+	{
+		TestEqual(TEXT("완료 전 단계"), Session.GetHouseStep(), Kind);
+		Session.TryPick(Kind);
+		Session.TryDeposit(Kind);
+	}
+	TestEqual(TEXT("최종 단계"), Session.GetHouseStep(), 8);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlDesignDataTest, "Minidelier.DesignData", TestFlags)
+bool FMdlDesignDataTest::RunTest(const FString& Parameters)
+{
+	FMdlDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("데이터 읽기"), Database.Load(Error)))
+	{
+		AddError(Error);
+		return false;
+	}
+
+	// 기획서 강화 표와 대조
+	const TArray<TPair<FName, int32>> ToolCosts = {
+		{ TEXT("palm"), 1420 }, { TEXT("tweezers"), 940 }, { TEXT("magnet"), 1280 },
+		{ TEXT("magnifier"), 500 }, { TEXT("tray"), 1400 }, { TEXT("autosorter"), 660 } };
+	int32 Sum = 0;
+	for (const TPair<FName, int32>& Expected : ToolCosts)
+	{
+		const FMdlToolDef* Tool = Database.FindTool(Expected.Key);
+		if (!TestNotNull(*Expected.Key.ToString(), Tool))
+		{
+			continue;
+		}
+		int32 Cost = 0;
+		for (const int32 Value : Tool->Costs)
+		{
+			Cost += Value;
+		}
+		TestEqual(*FString::Printf(TEXT("%s 비용 합계"), *Expected.Key.ToString()), Cost, Expected.Value);
+		Sum += Cost;
+	}
+	TestEqual(TEXT("전체 강화 비용"), Sum, 6200);
+	TestEqual(TEXT("처음 드는 개수"), Database.GetBaseHandCapacity(), 1);
+	TestEqual(TEXT("처음 넣는 간격"), Database.GetBaseDepositInterval(), 0.35f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlHeightFieldTest, "Minidelier.HeightField", TestFlags)
+bool FMdlHeightFieldTest::RunTest(const FString& Parameters)
+{
+	FMdlHeightField Field;
+	Field.Init(FBox2D(FVector2D(-10, -10), FVector2D(10, 10)), 1.0);
+	Field.Stamp(FVector2D::ZeroVector, 0.0, FVector2D(4, 1), 3.f);
+	TestEqual(TEXT("겹치면 위에 얹힘"), Field.GetSupport(FVector2D(3, 0), 0.0, FVector2D(1, 1)), 3.f);
+	TestEqual(TEXT("떨어지면 바닥"), Field.GetSupport(FVector2D(0, 5), 0.0, FVector2D(1, 1)), 0.f);
+	TestEqual(TEXT("돌리기 전에는 닿지 않음"), Field.GetSupport(FVector2D(0, 5), 0.0, FVector2D(4, 1)), 0.f);
+	TestEqual(TEXT("돌려서 닿음"), Field.GetSupport(FVector2D(0, 5), UE_DOUBLE_HALF_PI, FVector2D(5, 1)), 3.f);
+	Field.Reset();
+	TestEqual(TEXT("초기화"), Field.GetSupport(FVector2D::ZeroVector, 0.0, FVector2D(4, 1)), 0.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlStringsTest, "Minidelier.Strings", TestFlags)
+bool FMdlStringsTest::RunTest(const FString& Parameters)
+{
+	TestTrue(TEXT("한국어 문구 읽기"), FMdlStrings::Load(TEXT("ko")));
+	TestNotEqual(TEXT("키가 문구로 바뀜"), FMdlStrings::Get(TEXT("hud.coins")).ToString(), FString(TEXT("hud.coins")));
+	TestEqual(TEXT("없는 키는 그대로"), FMdlStrings::Get(TEXT("no.such.key")).ToString(), FString(TEXT("no.such.key")));
+	return true;
+}
+
+#endif
