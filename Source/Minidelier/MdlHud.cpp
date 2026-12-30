@@ -2,9 +2,12 @@
 
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
 #include "MdlGameMode.h"
+#include "MdlShop.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SDPIScaler.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
@@ -17,6 +20,7 @@ namespace
 		return SNew(STextBlock)
 			.Font(FCoreStyle::GetDefaultFontStyle("Bold", Size))
 			.ColorAndOpacity(Color)
+			.Visibility(EVisibility::HitTestInvisible)
 			.ShadowOffset(FVector2D(1.5, 1.5))
 			.ShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.6f))
 			.Text(MoveTemp(Text));
@@ -53,8 +57,9 @@ void AMdlHud::BeginPlay()
 		return TOptional<FSlateRenderTransform>(FSlateRenderTransform(1.f + 0.18f * Pulse));
 	}));
 
+	LastCoins = GameMode->GetSession().GetCoins();
 	Root = SNew(SDPIScaler)
-		.Visibility(EVisibility::HitTestInvisible)
+		.Visibility(EVisibility::SelfHitTestInvisible)
 		.DPIScale_Lambda([WeakViewport]()
 		{
 			FVector2D Size(1920.0, 1080.0);
@@ -66,15 +71,26 @@ void AMdlHud::BeginPlay()
 		})
 		[
 			SNew(SOverlay)
+			.Visibility(EVisibility::SelfHitTestInvisible)
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(36.f, 28.f)
 			[
 				MakeHudText(34, Number(TEXT("hud.remaining"), [](const FMdlSortSession& Session) { return Session.GetRemaining(); }))
 			]
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(36.f, 28.f)
 			[
-				Coins
+				SNew(SVerticalBox)
+				.Visibility(EVisibility::HitTestInvisible)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)[Coins]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, 8.f, 0.f, 0.f)
+				[
+					SNew(SBox)
+					.Visibility_Lambda([WeakMode]() { return WeakMode.IsValid() && !WeakMode->IsShopOpen() && WeakMode->CanBuyAny() ? EVisibility::HitTestInvisible : EVisibility::Hidden; })
+					[
+						MakeHudText(18, FMdlStrings::Get(TEXT("hud.shop_hint")))
+					]
+				]
 			]
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 24.f)
 			[
 				SNew(SBorder)
 				.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
@@ -89,9 +105,14 @@ void AMdlHud::BeginPlay()
 					]
 					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 12.f, 0.f, 0.f)
 					[
-						MakeHudText(20, FMdlStrings::Get(TEXT("hud.restart")), FLinearColor(0.8f, 0.8f, 0.8f))
+						MakeHudText(20, FMdlStrings::Get(GameMode->HasNextStage() ? TEXT("hud.next") : TEXT("hud.last")), FLinearColor(0.8f, 0.8f, 0.8f))
 					]
 				]
+			]
+			+ SOverlay::Slot()
+			[
+				SAssignNew(Shop, SMdlShop, GameMode)
+				.Visibility_Lambda([WeakMode]() { return WeakMode.IsValid() && WeakMode->IsShopOpen() ? EVisibility::Visible : EVisibility::Collapsed; })
 			]
 		];
 	Viewport->AddViewportWidgetContent(Root.ToSharedRef());
@@ -105,9 +126,27 @@ void AMdlHud::EndPlay(const EEndPlayReason::Type Reason)
 		{
 			Viewport->RemoveViewportWidgetContent(Root.ToSharedRef());
 		}
+		Shop.Reset();
 		Root.Reset();
 	}
 	Super::EndPlay(Reason);
+}
+
+void AMdlHud::ClickShopButton(int32 Index) const
+{
+	if (!Shop.IsValid())
+	{
+		return;
+	}
+	FSlateApplication& Slate = FSlateApplication::Get();
+	const FVector2D At = Shop->GetButtonCenter(Index);
+	const auto MakeEvent = [&At](const TSet<FKey>& Pressed)
+	{
+		return FPointerEvent(0, At, At, Pressed, EKeys::LeftMouseButton, 0.f, FModifierKeysState());
+	};
+	Slate.ProcessMouseMoveEvent(MakeEvent({}));
+	Slate.ProcessMouseButtonDownEvent(nullptr, MakeEvent({ EKeys::LeftMouseButton }));
+	Slate.ProcessMouseButtonUpEvent(MakeEvent({}));
 }
 
 void AMdlHud::Tick(float DeltaSeconds)

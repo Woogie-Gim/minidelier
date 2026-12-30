@@ -4,6 +4,7 @@
 #include "GameFramework/HUD.h"
 #include "MdlHud.generated.h"
 
+class SMdlShop;
 class SWidget;
 
 /** 남은 부품과 코인 표시 */
@@ -17,8 +18,12 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** 강화 버튼을 마우스로 누른 것과 같은 입력을 보냄. 자동 점검용 */
+	void ClickShopButton(int32 Index) const;
+
 private:
 	TSharedPtr<SWidget> Root;
+	TSharedPtr<SMdlShop> Shop;
 	int32 LastCoins = 0;
 	/** 코인이 늘 때 글자가 커졌다 돌아오는 정도 */
 	float CoinPulse = 0.f;

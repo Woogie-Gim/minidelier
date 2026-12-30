@@ -15,9 +15,7 @@
 
 namespace
 {
-	const FVector DefaultFocus(12.0, -10.0, 0.0);
 	constexpr float ViewPitch = -60.f;
-	constexpr float FarDistance = 305.f;
 	constexpr float NearDistance = 130.f;
 	constexpr float MaxYaw = 45.f;
 	constexpr float HoldHeight = 14.f;
@@ -68,14 +66,19 @@ AMdlWorkbenchPawn::AMdlWorkbenchPawn()
 	Post.bOverride_AutoExposureBias = true;
 	Post.AutoExposureBias = 0.f;
 
-	Focus = FocusTarget = DefaultFocus;
-	Distance = DistanceTarget = FarDistance;
 }
 
 void AMdlWorkbenchPawn::BeginPlay()
 {
 	Super::BeginPlay();
 	GameMode = GetWorld()->GetAuthGameMode<AMdlGameMode>();
+	if (GameMode && GameMode->IsReady())
+	{
+		DefaultFocus = FVector(GameMode->GetStage().ViewFocus, 0.0);
+		FarDistance = GameMode->GetStage().ViewDistance;
+	}
+	Focus = FocusTarget = DefaultFocus;
+	Distance = DistanceTarget = FarDistance;
 	SetActorLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
 
 	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
@@ -100,7 +103,8 @@ void AMdlWorkbenchPawn::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::MiddleMouseButton, IE_Released, this, &AMdlWorkbenchPawn::ReleaseRotate);
 	Input->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AMdlWorkbenchPawn::ZoomIn);
 	Input->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AMdlWorkbenchPawn::ZoomOut);
-	Input->BindKey(EKeys::R, IE_Pressed, this, &AMdlWorkbenchPawn::RestartStage);
+	Input->BindKey(EKeys::Tab, IE_Pressed, this, &AMdlWorkbenchPawn::ToggleShop);
+	Input->BindKey(EKeys::R, IE_Pressed, this, &AMdlWorkbenchPawn::ResetGame);
 }
 
 bool AMdlWorkbenchPawn::GetRay(const FVector2D& Screen, FVector& Origin, FVector& Dir) const
@@ -130,8 +134,13 @@ void AMdlWorkbenchPawn::PressPrimary()
 {
 	FVector Origin;
 	FVector Dir;
-	if (!GameMode || !GameMode->IsReady() || !GetCursorRay(Origin, Dir))
+	if (!GameMode || !GameMode->IsReady() || GameMode->IsShopOpen() || !GetCursorRay(Origin, Dir))
 	{
+		return;
+	}
+	if (GameMode->IsFinished())
+	{
+		GameMode->GoToStage(GameMode->GetStage().Number);
 		return;
 	}
 
@@ -185,7 +194,7 @@ void AMdlWorkbenchPawn::ReleasePrimary()
 
 void AMdlWorkbenchPawn::PressSecondary()
 {
-	if (!GameMode || !GameMode->IsReady())
+	if (!GameMode || !GameMode->IsReady() || GameMode->IsShopOpen())
 	{
 		return;
 	}
@@ -230,11 +239,22 @@ void AMdlWorkbenchPawn::ZoomOut()
 	Zoom(1.f / 0.86f);
 }
 
-void AMdlWorkbenchPawn::RestartStage()
+void AMdlWorkbenchPawn::ToggleShop()
 {
-	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	if (GameMode)
 	{
-		PlayerController->RestartLevel();
+		bDragging = false;
+		bRotating = false;
+		GameMode->SetShopOpen(!GameMode->IsShopOpen());
+	}
+}
+
+void AMdlWorkbenchPawn::ResetGame()
+{
+	// 진행 중에 잘못 눌러 저장이 지워지지 않게 마지막 완성 화면에서만
+	if (GameMode && GameMode->IsFinished() && !GameMode->HasNextStage())
+	{
+		GameMode->ResetProgress();
 	}
 }
 
@@ -251,7 +271,7 @@ void AMdlWorkbenchPawn::Zoom(float Factor)
 		{
 			FVector Ground = Origin - Dir * (Origin.Z / Dir.Z);
 			Ground.X = FMath::Clamp(Ground.X, -45.0, 60.0);
-			Ground.Y = FMath::Clamp(Ground.Y, -85.0, 65.0);
+			Ground.Y = FMath::Clamp(Ground.Y, DefaultFocus.Y - 75.0 * FarDistance / 305.0, DefaultFocus.Y + 75.0 * FarDistance / 305.0);
 			FocusTarget = FMath::Lerp(Ground, FocusTarget, static_cast<double>(DistanceTarget / Old));
 		}
 	}
@@ -373,17 +393,38 @@ bool AMdlWorkbenchPawn::PickItem(int32 Item)
 		return false;
 	}
 
+	const FVector Center = HoldItem(Item);
+	const float Radius = GameMode->GetMagnetRadius();
+	if (Radius > 0.f)
+	{
+		for (const int32 Near : Pile->FindNear(Kind, FVector2D(Center), Radius))
+		{
+			if (!GameMode->GetSession().TryPick(Kind))
+			{
+				break;
+			}
+			HoldItem(Near);
+			++AutoPulled;
+		}
+	}
+	// 많이 들어도 소리가 지나치게 높아지지 않게 제한
+	GameMode->PlaySfx(TEXT("pick"), 0.94f + 0.06f * FMath::Min(Held.Num(), 8));
+	return true;
+}
+
+FVector AMdlWorkbenchPawn::HoldItem(int32 Item)
+{
+	AMdlPartPile* Pile = GameMode->GetPile();
 	const FTransform From = Pile->Take(Item);
 	FHeld& Part = Held.AddDefaulted_GetRef();
-	Part.Component = AcquireMesh(Kind, false);
+	Part.Component = AcquireMesh(Pile->GetKind(Item), false);
 	Part.Item = Item;
 	Part.Location = From.GetLocation();
 	Part.Rotation = From.GetRotation();
 	Part.Scale = From.GetScale3D();
 	Part.Velocity = FVector(0.0, 0.0, 120.0);
 	Meshes[Part.Component]->SetWorldTransform(From);
-	GameMode->PlaySfx(TEXT("pick"), 0.94f + 0.06f * Held.Num());
-	return true;
+	return From.GetLocation();
 }
 
 void AMdlWorkbenchPawn::BeginDeposit(int32 Drawer)
@@ -615,7 +656,7 @@ void AMdlWorkbenchPawn::UpdateAutoPlay(float DeltaSeconds)
 
 FString AMdlWorkbenchPawn::GetAutoReport() const
 {
-	return FString::Printf(TEXT("취소 %d회, 취소 실패 %d회, 연속 집기 최대 %d개, 연속 집기 중 취소 %d회"), AutoCancels, AutoCancelFails, AutoDragMax, AutoDragLosses);
+	return FString::Printf(TEXT("취소 %d회, 취소 실패 %d회, 연속 집기 최대 %d개, 연속 집기 중 취소 %d회, 자석으로 끌어온 부품 %d개"), AutoCancels, AutoCancelFails, AutoDragMax, AutoDragLosses, AutoPulled);
 }
 
 int32 AMdlWorkbenchPawn::AcquireMesh(int32 Kind, bool bPhysics)

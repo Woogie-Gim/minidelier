@@ -50,7 +50,8 @@ private:
 	void ReleaseRotate();
 	void ZoomIn();
 	void ZoomOut();
-	void RestartStage();
+	void ToggleShop();
+	void ResetGame();
 
 	void Zoom(float Factor);
 	/** 마우스 위치. 자동 진행 중에는 가상 커서 */
@@ -65,7 +66,10 @@ private:
 	void UpdateBounces(float DeltaSeconds);
 	void UpdateAutoPlay(float DeltaSeconds);
 
+	/** 집고 자석 범위 안의 같은 종류도 끌어옴 */
 	bool PickItem(int32 Item);
+	/** 더미에서 손으로 옮김 */
+	FVector HoldItem(int32 Item);
 	/** 손에 든 것을 모두 집기 전 자리로 */
 	void CancelHeld();
 	void BeginDeposit(int32 Drawer);
@@ -95,6 +99,9 @@ private:
 	bool bRotating = false;
 	FVector2D LastCursor = FVector2D::ZeroVector;
 
+	/** 스테이지마다 다른 기본 시점 */
+	FVector DefaultFocus = FVector::ZeroVector;
+	float FarDistance = 305.f;
 	FVector Focus;
 	FVector FocusTarget;
 	float Distance = 0.f;
@@ -107,6 +114,7 @@ private:
 	float AutoTime = 0.f;
 	FVector2D AutoCursor = FVector2D::ZeroVector;
 	int32 AutoDragSteps = 0;
+	int32 AutoPulled = 0;
 	int32 AutoDragHeld = 0;
 	int32 AutoDragMax = 0;
 	int32 AutoDragLosses = 0;

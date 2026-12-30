@@ -2,8 +2,11 @@
 #include "Engine/World.h"
 #include "MdlData.h"
 #include "MdlHeightField.h"
+#include "Kismet/GameplayStatics.h"
 #include "MdlPartPile.h"
+#include "MdlSaveGame.h"
 #include "MdlSortSession.h"
+#include "MdlUpgrades.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -154,6 +157,20 @@ bool FMdlPileRestoreTest::RunTest(const FString& Parameters)
 			}
 			TestEqual(FString::Printf(TEXT("손 %d개, 종류 %d: 자리가 바뀐 부품"), Capacity, Kind), Moved, 0);
 
+			// 자석 범위 판정
+			const FVector2D Center(Before[Taken[0]]);
+			for (const double Radius : { 6.0, 10.0, 15.0, 22.0 })
+			{
+				int32 Expected = 0;
+				for (int32 Item = 0; Item < Total; ++Item)
+				{
+					Expected += Pile->GetKind(Item) == Kind && FVector2D::Distance(FVector2D(Before[Item]), Center) <= Radius;
+				}
+				const TArray<int32> Near = Pile->FindNear(Kind, Center, Radius);
+				TestEqual(TEXT("범위 안 같은 종류 수"), Near.Num(), Expected);
+				TestEqual(TEXT("가장 가까운 것이 먼저"), Near[0], Taken[0]);
+			}
+
 			const FTransform Again = Pile->Take(Taken[0]);
 			TestTrue(TEXT("방향도 그대로"), Again.GetRotation().AngularDistance(Poses[0].GetRotation()) < 0.03);
 			Pile->Restore(Taken[0], Again);
@@ -265,6 +282,118 @@ bool FMdlSessionHouseStepTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlUpgradesTest, "Minidelier.Upgrades", TestFlags)
+bool FMdlUpgradesTest::RunTest(const FString& Parameters)
+{
+	FMdlDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("데이터 읽기"), Database.Load(Error)))
+	{
+		AddError(Error);
+		return false;
+	}
+	const FMdlToolDef& Palm = *Database.FindTool(TEXT("palm"));
+	const FMdlToolDef& Tweezers = *Database.FindTool(TEXT("tweezers"));
+	const FMdlToolDef& Magnet = *Database.FindTool(TEXT("magnet"));
+
+	const TArray<float> Intervals = { 0.35f, 0.26f, 0.19f, 0.14f, 0.10f };
+	const TArray<float> Radii = { 0.f, 6.f, 10.f, 15.f, 22.f };
+	const TArray<float> Hands = { 1.f, 3.f, 6.f, 10.f, 15.f, 25.f };
+	for (int32 Level = 0; Level < 5; ++Level)
+	{
+		TestEqual(TEXT("핀셋 간격"), Tweezers.GetValue(Level), Intervals[Level]);
+		TestEqual(TEXT("자석 반경"), Magnet.GetValue(Level), Radii[Level]);
+	}
+	for (int32 Level = 0; Level < 6; ++Level)
+	{
+		TestEqual(TEXT("손바닥 개수"), Palm.GetValue(Level), Hands[Level]);
+	}
+
+	FMdlUpgrades Upgrades;
+	int32 Coins = 1000;
+	TestFalse(TEXT("손바닥 없이 핀셋 구매 불가"), Upgrades.TryBuy(Tweezers, 2, Coins));
+	TestFalse(TEXT("손바닥 없이 자석 구매 불가"), Upgrades.TryBuy(Magnet, 2, Coins));
+	TestEqual(TEXT("거절되면 코인 유지"), Coins, 1000);
+	TestTrue(TEXT("1스테이지 자석은 조건 둘 다 표시"), Upgrades.GetOffer(Magnet, 1, Coins).bNeedsStage && Upgrades.GetOffer(Magnet, 1, Coins).bNeedsTool);
+
+	Coins = 29;
+	TestFalse(TEXT("코인이 모자라면 구매 불가"), Upgrades.TryBuy(Palm, 1, Coins));
+	TestEqual(TEXT("모자란 수"), Upgrades.GetOffer(Palm, 1, Coins).Short, 1);
+	Coins = 30;
+	TestTrue(TEXT("딱 맞으면 구매"), Upgrades.TryBuy(Palm, 1, Coins));
+	TestEqual(TEXT("비용 차감"), Coins, 0);
+
+	Coins = 1000;
+	TestFalse(TEXT("1스테이지에서 자석 구매 불가"), Upgrades.TryBuy(Magnet, 1, Coins));
+	TestTrue(TEXT("손바닥 뒤에는 핀셋 구매"), Upgrades.TryBuy(Tweezers, 1, Coins));
+	TestTrue(TEXT("2스테이지에서 자석 구매"), Upgrades.TryBuy(Magnet, 2, Coins));
+	TestEqual(TEXT("비용 합계"), Coins, 1000 - 40 - 80);
+
+	Coins = 100000;
+	while (Upgrades.TryBuy(Palm, 1, Coins)) {}
+	TestEqual(TEXT("마지막 단계까지"), Upgrades.GetLevel(Palm.Id), 5);
+	TestEqual(TEXT("손바닥 나머지 비용"), 100000 - Coins, 1390);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlSaveTest, "Minidelier.Save", TestFlags)
+bool FMdlSaveTest::RunTest(const FString& Parameters)
+{
+	FMdlDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("데이터 읽기"), Database.Load(Error)))
+	{
+		return false;
+	}
+	for (const FMdlStageDef& Stage : Database.Stages)
+	{
+		// 서랍마다 다르게 채우고 첫 서랍은 끝까지
+		FMdlSortSession Session;
+		Session.Init(Stage.Counts, 1, Stage.HouseSteps);
+		for (int32 Kind = 0; Kind < Stage.Counts.Num(); ++Kind)
+		{
+			const int32 Count = Kind == 0 ? Stage.Counts[0] : Kind % Stage.Counts[Kind];
+			for (int32 Index = 0; Index < Count; ++Index)
+			{
+				Session.TryPick(Kind);
+				Session.TryDeposit(Kind);
+			}
+		}
+		// 손에 든 부품은 더미로 저장
+		Session.TryPick(1);
+		FMdlUpgrades Upgrades;
+		Upgrades.SetLevel(*Database.FindTool(TEXT("palm")), 2);
+		Upgrades.SetLevel(*Database.FindTool(TEXT("magnet")), 1);
+
+		UMdlSaveGame* Save = NewObject<UMdlSaveGame>();
+		Save->Write(Stage, Session, Upgrades);
+		TArray<uint8> Bytes;
+		TestTrue(TEXT("저장"), UGameplayStatics::SaveGameToMemory(Save, Bytes));
+		const UMdlSaveGame* Loaded = Cast<UMdlSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));
+		if (!TestNotNull(TEXT("불러오기"), Loaded))
+		{
+			return false;
+		}
+
+		FMdlSortSession Restored;
+		Restored.Init(Stage.Counts, 1, Stage.HouseSteps);
+		FMdlUpgrades RestoredUpgrades;
+		Loaded->Read(Database, Stage, Restored, RestoredUpgrades);
+		TestTrue(TEXT("스테이지"), Loaded->StageId == Stage.Id);
+		for (int32 Kind = 0; Kind < Stage.Counts.Num(); ++Kind)
+		{
+			TestEqual(TEXT("서랍 수량"), Restored.GetDeposited(Kind), Session.GetDeposited(Kind));
+		}
+		TestEqual(TEXT("남은 수"), Restored.GetRemaining(), Session.GetRemaining());
+		TestEqual(TEXT("코인"), Restored.GetCoins(), Session.GetCoins());
+		TestEqual(TEXT("집 단계"), Restored.GetHouseStep(), Session.GetHouseStep());
+		TestEqual(TEXT("손바닥 단계"), RestoredUpgrades.GetLevel(TEXT("palm")), 2);
+		TestEqual(TEXT("자석 단계"), RestoredUpgrades.GetLevel(TEXT("magnet")), 1);
+		TestTrue(TEXT("수량 보존"), IsConserved(Restored));
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlDesignDataTest, "Minidelier.DesignData", TestFlags)
 bool FMdlDesignDataTest::RunTest(const FString& Parameters)
 {
@@ -297,6 +426,16 @@ bool FMdlDesignDataTest::RunTest(const FString& Parameters)
 		Sum += Cost;
 	}
 	TestEqual(TEXT("전체 강화 비용"), Sum, 6200);
+	TestEqual(TEXT("스테이지 수"), Database.Stages.Num(), 2);
+	const FMdlStageDef& Cabin = Database.Stages[1];
+	int32 CabinParts = 0;
+	for (const int32 Count : Cabin.Counts)
+	{
+		CabinParts += Count;
+	}
+	TestEqual(TEXT("2스테이지 부품 수"), CabinParts, 360);
+	TestEqual(TEXT("2스테이지 종류 수"), Cabin.PartIds.Num(), 14);
+	TestEqual(TEXT("2스테이지 집 단계"), Cabin.HouseSteps, 8);
 	TestEqual(TEXT("처음 드는 개수"), Database.GetBaseHandCapacity(), 1);
 	TestEqual(TEXT("처음 넣는 간격"), Database.GetBaseDepositInterval(), 0.35f);
 	return true;
