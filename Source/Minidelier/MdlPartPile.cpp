@@ -178,12 +178,12 @@ FTransform AMdlPartPile::Take(int32 Index)
 	return Result;
 }
 
-void AMdlPartPile::Return(int32 Index, const FTransform& From, const FVector2D& Landing)
+void AMdlPartPile::Return(int32 Index, const FTransform& From, const FVector2D& Landing, float VelocityZ)
 {
 	FItem& Item = Items[Index];
 	Item.bInPile = true;
 	Item.Delay = 0.f;
-	Item.VelocityZ = 0.f;
+	Item.VelocityZ = VelocityZ;
 	Item.Location = From.GetLocation();
 	Item.Rotation = From.GetRotation();
 	Item.Home = ClampHome(Landing);
@@ -196,6 +196,13 @@ void AMdlPartPile::Return(int32 Index, const FTransform& From, const FVector2D& 
 	}
 	WriteInstance(Item);
 	Settle();
+}
+
+bool AMdlPartPile::IsAboutToLand(int32 Index, const FVector& Location) const
+{
+	const int32 Kind = Items[Index].Kind;
+	const double Surface = GetRestHeight(Index, FVector2D(Location)) - RestExtents[Kind].Z;
+	return Location.Z <= Surface + Kinds[Kind].Size.Size() * 0.5 + 1.0;
 }
 
 float AMdlPartPile::GetRestHeight(int32 Index, const FVector2D& Location) const

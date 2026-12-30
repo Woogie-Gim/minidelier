@@ -141,6 +141,11 @@ void AMdlHouse::Move(FPart& Part, float Step)
 		return;
 	}
 
+	if (Part.Phase == EPhase::Waiting)
+	{
+		return;
+	}
+
 	Part.Time += Step;
 	if (Part.Time < 0.f)
 	{
@@ -166,6 +171,18 @@ void AMdlHouse::Move(FPart& Part, float Step)
 			OnPartPlaced.Broadcast(PlacedInStep++);
 		}
 	}
+}
+
+int32 AMdlHouse::CountInPlace() const
+{
+	int32 Count = 0;
+	for (const FPart& Part : Parts)
+	{
+		FTransform Shown;
+		Meshes[Part.Kind]->GetInstanceTransform(Part.Instance, Shown, false);
+		Count += Shown.GetLocation().Equals(GetSlot(Part.Kind, Part.Slot).GetLocation(), 0.05);
+	}
+	return Count;
 }
 
 void AMdlHouse::Tick(float DeltaSeconds)

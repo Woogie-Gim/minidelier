@@ -40,6 +40,10 @@ private:
 	void HandleDrawerClosed(int32 Kind);
 	void HandlePartPlaced(int32 Order);
 	void HandleStepFinished(int32 Step);
+#if !UE_BUILD_SHIPPING
+	/** -MdlAuto 실행. 자동 진행하며 화면을 저장하고 완성되면 종료 */
+	void TickAutoRun();
+#endif
 
 	UPROPERTY()
 	TObjectPtr<AMdlPartPile> Pile;
@@ -57,4 +61,7 @@ private:
 	FMdlBenchmark Benchmark;
 	bool bReady = false;
 	bool bFinished = false;
+	bool bAutoRun = false;
+	float NextShotTime = 1.f;
+	float FinishTime = 0.f;
 };

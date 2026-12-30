@@ -30,6 +30,9 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** 집의 제자리에 놓인 부품 수. 화면에 그려지는 위치로 셈 */
+	int32 CountInPlace() const;
+
 private:
 	enum class EPhase : uint8 { Flying, Waiting, Assembling, Placed };
 

@@ -1,6 +1,7 @@
 #include "MdlGameMode.h"
 
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "MdlDrawerCabinet.h"
 #include "MdlHouse.h"
@@ -10,7 +11,9 @@
 #include "MdlWorkbenchSet.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
 #include "Sound/SoundBase.h"
+#include "UnrealClient.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMdl, Log, All);
 
@@ -42,6 +45,7 @@ void AMdlGameMode::StartPlay()
 
 	TArray<int32> Counts = Stage.Counts;
 #if !UE_BUILD_SHIPPING
+	bAutoRun = FParse::Param(FCommandLine::Get(), TEXT("MdlAuto"));
 	int32 BenchParts = 0;
 	if (FParse::Value(FCommandLine::Get(), TEXT("MdlBench="), BenchParts) && BenchParts > 0)
 	{
@@ -88,7 +92,42 @@ void AMdlGameMode::Tick(float DeltaSeconds)
 	{
 		Benchmark.Tick(*this);
 	}
+#if !UE_BUILD_SHIPPING
+	if (bReady && bAutoRun)
+	{
+		TickAutoRun();
+	}
+#endif
 }
+
+#if !UE_BUILD_SHIPPING
+void AMdlGameMode::TickAutoRun()
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	if (AMdlWorkbenchPawn* Pawn = Controller ? Cast<AMdlWorkbenchPawn>(Controller->GetPawn()) : nullptr)
+	{
+		Pawn->SetAutoPlay(Now > 5.f);
+	}
+	if (Now >= NextShotTime)
+	{
+		NextShotTime += 4.f;
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("AutoRun") / FString::Printf(TEXT("shot_%03d.png"), FMath::RoundToInt(Now)), true, false);
+		UE_LOG(LogMdl, Display, TEXT("자동 진행 %.0f초: 남은 %d, 코인 %d, 집 %d/%d단계"), Now, Session.GetRemaining(), Session.GetCoins(), Session.GetHouseStep(), Session.GetHouseSteps());
+	}
+	if (bFinished && FinishTime == 0.f)
+	{
+		FinishTime = Now;
+		NextShotTime = Now + 1.f;
+		UE_LOG(LogMdl, Display, TEXT("자동 진행 완성: %.1f초"), Now);
+	}
+	if ((bFinished && Now > FinishTime + 3.f) || Now > 240.f)
+	{
+		UE_LOG(LogMdl, Display, TEXT("자동 진행 종료: 완성 %s, 제자리 부품 %d/%d"), bFinished ? TEXT("예") : TEXT("아니오"), House->CountInPlace(), Session.GetTotal());
+		FPlatformMisc::RequestExit(false);
+	}
+}
+#endif
 
 FText AMdlGameMode::GetStageName() const
 {

@@ -49,9 +49,11 @@ private:
 	void ReleaseRotate();
 	void ZoomIn();
 	void ZoomOut();
-	void Restart();
+	void RestartStage();
 
 	void Zoom(float Factor);
+	/** 마우스 위치. 자동 진행 중에는 가상 커서 */
+	bool GetCursor(FVector2D& Screen) const;
 	bool GetCursorRay(FVector& Origin, FVector& Dir) const;
 	bool GetRay(const FVector2D& Screen, FVector& Origin, FVector& Dir) const;
 	void UpdateCamera(float DeltaSeconds);
@@ -99,4 +101,6 @@ private:
 
 	bool bAutoPlay = false;
 	float AutoTimer = 0.f;
+	float AutoTime = 0.f;
+	FVector2D AutoCursor = FVector2D::ZeroVector;
 };

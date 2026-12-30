@@ -22,14 +22,17 @@ public:
 	/** 반직선에 처음 맞는 부품. PreferKind를 주면 그 종류를 조금 너그럽게 판정 */
 	int32 Trace(const FVector& Origin, const FVector& Dir, int32 PreferKind = INDEX_NONE) const;
 	int32 GetKind(int32 Item) const { return Items[Item].Kind; }
+	FVector GetItemLocation(int32 Item) const { return Items[Item].Location; }
 	/** 가장 위에 놓인 해당 종류 부품 */
 	int32 FindTopmost(int32 Kind) const;
 
 	/** 더미에서 꺼내고 현재 자세 반환 */
 	FTransform Take(int32 Item);
 	/** 현재 자세에서 Landing 위치의 더미로 되돌림 */
-	void Return(int32 Item, const FTransform& From, const FVector2D& Landing);
+	void Return(int32 Item, const FTransform& From, const FVector2D& Landing, float VelocityZ = 0.f);
 
+	/** 돌고 있어도 바닥에 닿기 직전인지 */
+	bool IsAboutToLand(int32 Item, const FVector& Location) const;
 	/** 해당 부품이 이 위치에 놓일 때의 중심 높이 */
 	float GetRestHeight(int32 Item, const FVector2D& Location) const;
 	void SetHovered(int32 Item);
