@@ -18,4 +18,37 @@ tool.autosorter,자동 분류기
 hud.remaining,남은 부품 {0}
 hud.coins,코인 {0}
 hud.complete,{0} 완성!
-hud.restart,R 키를 누르면 다시 시작해요
+stage.country_cabin,시골 오두막
+stage.country_cabin.postcard,어릴 적 방학마다 가던 시골집을 다시 보고 싶은 손님
+part.brick_red,빨간 벽돌
+part.log_brown,갈색 통나무
+part.log_cream,크림색 통나무
+part.plank_red,빨간 널빤지
+part.plank_blue,파란 널빤지
+part.disc_yellow,노란 둥근 판
+part.barrel_brown,갈색 나무통
+part.cone_green,초록 고깔
+part.cone_orange,주황 고깔
+part.ball_red,빨간 구슬
+part.ball_green,연두 구슬
+part.cube_white,하얀 네모 돌
+hud.next,클릭하면 다음 스테이지로 가요
+hud.last,다음 스테이지는 준비 중이에요. R 키를 누르면 처음부터 다시 시작해요
+hud.shop_hint,Tab 키로 도구를 강화할 수 있어요
+shop.title,도구 강화
+shop.close,Tab 키를 누르거나 바깥을 클릭하면 닫혀요
+shop.level,{0} / {1}단계
+shop.effect.palm,한 번에 드는 개수
+shop.effect.tweezers,서랍에 넣는 간격
+shop.effect.magnet,끌어오는 범위
+shop.value.palm,{0}개
+shop.value.tweezers,{0}초
+shop.value.magnet,{0}cm
+shop.value.none,없음
+shop.change,{0} → {1}
+shop.buy,{0} 코인으로 강화
+shop.short,{0} 코인 (부족 {1})
+shop.max,모두 강화했어요
+shop.locked,잠김
+shop.need_stage,스테이지 {0}부터 열려요
+shop.need_tool,{0} {1}단계를 사면 열려요

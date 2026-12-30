@@ -1,5 +1,9 @@
 {
   "sizeClasses": { "small": 3.0, "medium": 5.0, "large": 8.0 },
+  "palette": {
+    "red": "#B8402F", "blue": "#2B4A80", "brown": "#6B4426", "cream": "#E3CFA0", "yellow": "#E8B92E",
+    "green": "#3B7436", "orange": "#E8822E", "leaf": "#93C56E", "white": "#EFEBE0"
+  },
   "parts": [
     { "id": "brick",  "nameKey": "part.brick",  "mesh": "/Engine/BasicShapes/Cube.Cube",         "sizeClass": "medium", "size": [5.0, 2.6, 1.8], "rest": [0, 0, 0],  "shade": 0.42, "material": null, "color": null, "pair": null, "backMark": null },
     { "id": "cube",   "nameKey": "part.cube",   "mesh": "/Engine/BasicShapes/Cube.Cube",         "sizeClass": "small",  "size": [3.0, 3.0, 3.0], "rest": [0, 0, 0],  "shade": 0.55, "material": null, "color": null, "pair": null, "backMark": null },
@@ -8,6 +12,18 @@
     { "id": "disc",   "nameKey": "part.disc",   "mesh": "/Engine/BasicShapes/Cylinder.Cylinder", "sizeClass": "medium", "size": [5.0, 5.0, 0.9], "rest": [0, 0, 0],  "shade": 0.52, "material": null, "color": null, "pair": null, "backMark": null },
     { "id": "barrel", "nameKey": "part.barrel", "mesh": "/Engine/BasicShapes/Cylinder.Cylinder", "sizeClass": "small",  "size": [2.4, 2.4, 3.0], "rest": [0, 0, 0],  "shade": 0.38, "material": null, "color": null, "pair": null, "backMark": null },
     { "id": "cone",   "nameKey": "part.cone",   "mesh": "/Engine/BasicShapes/Cone.Cone",         "sizeClass": "medium", "size": [4.2, 4.2, 5.0], "rest": [0, 0, 0],  "shade": 0.58, "material": null, "color": null, "pair": null, "backMark": null },
-    { "id": "ball",   "nameKey": "part.ball",   "mesh": "/Engine/BasicShapes/Sphere.Sphere",     "sizeClass": "small",  "size": [3.0, 3.0, 3.0], "rest": [0, 0, 0],  "shade": 0.45, "material": null, "color": null, "pair": null, "backMark": null }
+    { "id": "ball",   "nameKey": "part.ball",   "mesh": "/Engine/BasicShapes/Sphere.Sphere",     "sizeClass": "small",  "size": [3.0, 3.0, 3.0], "rest": [0, 0, 0],  "shade": 0.45, "material": null, "color": null, "pair": null, "backMark": null },
+    {"id": "brick_red", "nameKey": "part.brick_red", "mesh": "/Engine/BasicShapes/Cube.Cube", "sizeClass": "medium", "size": [5.0, 2.6, 1.8], "rest": [0, 0, 0], "shade": 0.5, "material": null, "color": "red", "pair": null, "backMark": null},
+    {"id": "log_brown", "nameKey": "part.log_brown", "mesh": "/Engine/BasicShapes/Cylinder.Cylinder", "sizeClass": "large", "size": [1.6, 1.6, 8.0], "rest": [90, 0, 0], "shade": 0.5, "material": null, "color": "brown", "pair": null, "backMark": null},
+    {"id": "log_cream", "nameKey": "part.log_cream", "mesh": "/Engine/BasicShapes/Cylinder.Cylinder", "sizeClass": "large", "size": [1.6, 1.6, 8.0], "rest": [90, 0, 0], "shade": 0.5, "material": null, "color": "cream", "pair": null, "backMark": null},
+    {"id": "plank_red", "nameKey": "part.plank_red", "mesh": "/Engine/BasicShapes/Cube.Cube", "sizeClass": "large", "size": [8.0, 2.0, 0.7], "rest": [0, 0, 0], "shade": 0.5, "material": null, "color": "red", "pair": null, "backMark": null},
+    {"id": "plank_blue", "nameKey": "part.plank_blue", "mesh": "/Engine/BasicShapes/Cube.Cube", "sizeClass": "large", "size": [8.0, 2.0, 0.7], "rest": [0, 0, 0], "shade": 0.5, "material": null, "color": "blue", "pair": null, "backMark": null},
+    {"id": "disc_yellow", "nameKey": "part.disc_yellow", "mesh": "/Engine/BasicShapes/Cylinder.Cylinder", "sizeClass": "medium", "size": [5.0, 5.0, 0.9], "rest": [0, 0, 0], "shade": 0.5, "material": null, "color": "yellow", "pair": null, "backMark": null},
+    {"id": "barrel_brown", "nameKey": "part.barrel_brown", "mesh": "/Engine/BasicShapes/Cylinder.Cylinder", "sizeClass": "small", "size": [2.4, 2.4, 3.0], "rest": [0, 0, 0], "shade": 0.5, "material": null, "color": "brown", "pair": null, "backMark": null},
+    {"id": "cone_green", "nameKey": "part.cone_green", "mesh": "/Engine/BasicShapes/Cone.Cone", "sizeClass": "medium", "size": [4.2, 4.2, 5.0], "rest": [0, 0, 0], "shade": 0.5, "material": null, "color": "green", "pair": null, "backMark": null},
+    {"id": "cone_orange", "nameKey": "part.cone_orange", "mesh": "/Engine/BasicShapes/Cone.Cone", "sizeClass": "medium", "size": [4.2, 4.2, 5.0], "rest": [0, 0, 0], "shade": 0.5, "material": null, "color": "orange", "pair": null, "backMark": null},
+    {"id": "ball_red", "nameKey": "part.ball_red", "mesh": "/Engine/BasicShapes/Sphere.Sphere", "sizeClass": "small", "size": [3.0, 3.0, 3.0], "rest": [0, 0, 0], "shade": 0.5, "material": null, "color": "red", "pair": null, "backMark": null},
+    {"id": "ball_green", "nameKey": "part.ball_green", "mesh": "/Engine/BasicShapes/Sphere.Sphere", "sizeClass": "small", "size": [3.0, 3.0, 3.0], "rest": [0, 0, 0], "shade": 0.5, "material": null, "color": "leaf", "pair": null, "backMark": null},
+    {"id": "cube_white", "nameKey": "part.cube_white", "mesh": "/Engine/BasicShapes/Cube.Cube", "sizeClass": "small", "size": [3.0, 3.0, 3.0], "rest": [0, 0, 0], "shade": 0.5, "material": null, "color": "white", "pair": null, "backMark": null}
   ]
 }
