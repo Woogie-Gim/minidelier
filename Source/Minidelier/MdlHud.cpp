@@ -6,8 +6,8 @@
 #include "MdlGameMode.h"
 #include "MdlShop.h"
 #include "Styling/CoreStyle.h"
+#include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
-#include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SDPIScaler.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
@@ -24,6 +24,18 @@ namespace
 			.ShadowOffset(FVector2D(1.5, 1.5))
 			.ShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.6f))
 			.Text(MoveTemp(Text));
+	}
+
+	void SendClick(const FVector2D& At)
+	{
+		FSlateApplication& Slate = FSlateApplication::Get();
+		const auto MakeEvent = [&At](const TSet<FKey>& Pressed)
+		{
+			return FPointerEvent(0, At, At, Pressed, EKeys::LeftMouseButton, 0.f, FModifierKeysState());
+		};
+		Slate.ProcessMouseMoveEvent(MakeEvent({}));
+		Slate.ProcessMouseButtonDownEvent(nullptr, MakeEvent({ EKeys::LeftMouseButton }));
+		Slate.ProcessMouseButtonUpEvent(MakeEvent({}));
 	}
 }
 
@@ -79,14 +91,43 @@ void AMdlHud::BeginPlay()
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(36.f, 28.f)
 			[
 				SNew(SVerticalBox)
-				.Visibility(EVisibility::HitTestInvisible)
+				.Visibility(EVisibility::SelfHitTestInvisible)
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)[Coins]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, 8.f, 0.f, 0.f)
 				[
-					SNew(SBox)
-					.Visibility_Lambda([WeakMode]() { return WeakMode.IsValid() && !WeakMode->IsShopOpen() && WeakMode->CanBuyAny() ? EVisibility::HitTestInvisible : EVisibility::Hidden; })
+					// 여백 클릭이 게임으로 새지 않게 버튼이 상자를 꽉 채움
+					SNew(SBorder)
+					.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+					.Padding(0.f)
+					.BorderBackgroundColor_Lambda([WeakMode, WeakHud]() -> FSlateColor
+					{
+						const bool bHovered = WeakHud.IsValid() && WeakHud->OpenButton.IsValid() && WeakHud->OpenButton->IsHovered();
+						const FLinearColor Base = bHovered ? FLinearColor(0.16f, 0.16f, 0.18f, 0.9f) : FLinearColor(0.03f, 0.03f, 0.035f, 0.75f);
+						if (!WeakMode.IsValid() || !WeakMode->CanBuyAny())
+						{
+							return Base;
+						}
+						const float Glow = 0.5f - 0.5f * static_cast<float>(FMath::Cos(FPlatformTime::Seconds() * 2.6));
+						return FMath::Lerp(Base, FLinearColor(0.75f, 0.5f, 0.1f, 0.95f), 0.25f + 0.5f * Glow);
+					})
 					[
-						MakeHudText(18, FMdlStrings::Get(TEXT("hud.shop_hint")))
+						SAssignNew(OpenButton, SButton)
+						.ButtonStyle(FCoreStyle::Get(), "NoBorder")
+						.IsFocusable(false)
+						// 누르는 순간 처리해 게임 클릭으로 넘어가지 않음
+						.ClickMethod(EButtonClickMethod::MouseDown)
+						.ContentPadding(FMargin(20.f, 10.f))
+						.OnClicked_Lambda([WeakMode]()
+						{
+							if (WeakMode.IsValid())
+							{
+								WeakMode->SetShopOpen(true);
+							}
+							return FReply::Handled();
+						})
+						[
+							MakeHudText(22, FMdlStrings::Get(TEXT("hud.shop")))
+						]
 					]
 				]
 			]
@@ -126,27 +167,28 @@ void AMdlHud::EndPlay(const EEndPlayReason::Type Reason)
 		{
 			Viewport->RemoveViewportWidgetContent(Root.ToSharedRef());
 		}
+		OpenButton.Reset();
 		Shop.Reset();
 		Root.Reset();
 	}
 	Super::EndPlay(Reason);
 }
 
+void AMdlHud::ClickOpenButton() const
+{
+	if (OpenButton.IsValid())
+	{
+		const FGeometry& Geometry = OpenButton->GetTickSpaceGeometry();
+		SendClick(FVector2D(Geometry.LocalToAbsolute(Geometry.GetLocalSize() * 0.5f)));
+	}
+}
+
 void AMdlHud::ClickShopButton(int32 Index) const
 {
-	if (!Shop.IsValid())
+	if (Shop.IsValid())
 	{
-		return;
+		SendClick(Shop->GetButtonCenter(Index));
 	}
-	FSlateApplication& Slate = FSlateApplication::Get();
-	const FVector2D At = Shop->GetButtonCenter(Index);
-	const auto MakeEvent = [&At](const TSet<FKey>& Pressed)
-	{
-		return FPointerEvent(0, At, At, Pressed, EKeys::LeftMouseButton, 0.f, FModifierKeysState());
-	};
-	Slate.ProcessMouseMoveEvent(MakeEvent({}));
-	Slate.ProcessMouseButtonDownEvent(nullptr, MakeEvent({ EKeys::LeftMouseButton }));
-	Slate.ProcessMouseButtonUpEvent(MakeEvent({}));
 }
 
 void AMdlHud::Tick(float DeltaSeconds)

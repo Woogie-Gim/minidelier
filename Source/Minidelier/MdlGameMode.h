@@ -95,6 +95,7 @@ private:
 	bool bAutoRun = false;
 	/** 자동 점검에서 강화 화면을 눌러 보는 순서 */
 	int32 AutoShopStep = 0;
+	int32 AutoShopHeld = 0;
 	float AutoShopTime = 0.f;
 	float AutoSpeed = 1.f;
 	float NextShotTime = 1.f;

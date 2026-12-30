@@ -360,19 +360,22 @@ void AMdlGameMode::TickAutoRun()
 		Pawn->SetAutoPlay(Now > 5.f && !bShopOpen);
 	}
 
-	// 처음 살 수 있게 되면 화면을 열어 실제 버튼을 누름. 그 뒤로는 바로 구매
-	if (AutoShopStep == 0 && Now > 5.f && CanBuyAny())
+	AMdlHud* Hud = Controller ? Cast<AMdlHud>(Controller->GetHUD()) : nullptr;
+
+	// 처음 살 수 있게 되면 부품을 든 채 실제 버튼을 누름. 그 뒤로는 바로 구매
+	if (AutoShopStep == 0 && Now > 5.f && CanBuyAny() && Hud && (Session.GetHeldCount() > 0 || bFinished))
 	{
-		SetShopOpen(true);
+		AutoShopHeld = Session.GetHeldCount();
+		Hud->ClickOpenButton();
 		AutoShopTime = Now;
 		AutoShopStep = 1;
 	}
 	else if (AutoShopStep > 0 && AutoShopStep < 5 && Now > AutoShopTime + AutoSpeed)
 	{
 		AutoShopTime = Now;
-		AMdlHud* Hud = Controller ? Cast<AMdlHud>(Controller->GetHUD()) : nullptr;
 		if (AutoShopStep == 1)
 		{
+			UE_LOG(LogMdl, Display, TEXT("강화 열기 버튼: 열림 %s, 손 %d -> %d개"), bShopOpen ? TEXT("예") : TEXT("아니오"), AutoShopHeld, Session.GetHeldCount());
 			Shoot(TEXT("shop_before"));
 		}
 		else if (AutoShopStep == 2)

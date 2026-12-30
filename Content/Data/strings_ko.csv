@@ -34,7 +34,7 @@ part.ball_green,연두 구슬
 part.cube_white,하얀 네모 돌
 hud.next,클릭하면 다음 스테이지로 가요
 hud.last,다음 스테이지는 준비 중이에요. R 키를 누르면 처음부터 다시 시작해요
-hud.shop_hint,Tab 키로 도구를 강화할 수 있어요
+hud.shop,강화 (Tab)
 shop.title,도구 강화
 shop.close,Tab 키를 누르거나 바깥을 클릭하면 닫혀요
 shop.level,{0} / {1}단계
