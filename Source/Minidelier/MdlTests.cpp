@@ -1,5 +1,8 @@
+#include "Engine/Engine.h"
+#include "Engine/World.h"
 #include "MdlData.h"
 #include "MdlHeightField.h"
+#include "MdlPartPile.h"
 #include "MdlSortSession.h"
 #include "Misc/AutomationTest.h"
 
@@ -42,6 +45,124 @@ bool FMdlSessionPickTest::RunTest(const FString& Parameters)
 
 	Session.SetHandCapacity(3);
 	TestTrue(TEXT("용량을 늘리면 3개까지"), Session.TryPick(0) && Session.TryPick(0) && Session.TryPick(0));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlSessionClickTest, "Minidelier.SortSession.Click", TestFlags)
+bool FMdlSessionClickTest::RunTest(const FString& Parameters)
+{
+	constexpr int32 None = INDEX_NONE;
+	for (const int32 Capacity : { 1, 3, 6 })
+	{
+		FMdlSortSession Session;
+		Session.Init({ 10, 10 }, Capacity, 4);
+		TestTrue(TEXT("빈손으로 부품 클릭은 집기"), Session.GetClickAction(None, 0) == EMdlClickAction::Pick);
+		TestTrue(TEXT("빈손으로 빈 곳 클릭은 무시"), Session.GetClickAction(None, None) == EMdlClickAction::None);
+		TestTrue(TEXT("빈손으로 서랍 클릭은 무시"), Session.GetClickAction(0, None) == EMdlClickAction::None);
+
+		for (int32 Count = 1; Count <= Capacity; ++Count)
+		{
+			Session.TryPick(0);
+			const EMdlClickAction Same = Count < Capacity ? EMdlClickAction::Pick : EMdlClickAction::Cancel;
+			TestTrue(TEXT("같은 종류는 여유가 있으면 집기, 가득 차면 취소"), Session.GetClickAction(None, 0) == Same);
+			TestTrue(TEXT("다른 종류 클릭은 취소"), Session.GetClickAction(None, 1) == EMdlClickAction::Cancel);
+			TestTrue(TEXT("빈 곳 클릭은 취소"), Session.GetClickAction(None, None) == EMdlClickAction::Cancel);
+			TestTrue(TEXT("맞는 서랍 클릭은 넣기"), Session.GetClickAction(0, None) == EMdlClickAction::Deposit);
+			TestTrue(TEXT("틀린 서랍 클릭도 넣기"), Session.GetClickAction(1, 0) == EMdlClickAction::Deposit);
+		}
+
+		// 가득 찬 채 끌면 집기만 거절되고 손은 그대로
+		TestFalse(TEXT("가득 차면 더 집지 않음"), Session.TryPick(0));
+		TestEqual(TEXT("손에 유지"), Session.GetHeldCount(), Capacity);
+		TestEqual(TEXT("모두 취소"), Session.DropAll(), Capacity);
+		TestEqual(TEXT("더미 수량 복구"), Session.GetInPile(0), 10);
+		TestEqual(TEXT("코인 변화 없음"), Session.GetCoins(), 0);
+		TestTrue(TEXT("수량 보존"), IsConserved(Session));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlPileRestoreTest, "Minidelier.PartPile.Restore", TestFlags)
+bool FMdlPileRestoreTest::RunTest(const FString& Parameters)
+{
+	FMdlDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("데이터 읽기"), Database.Load(Error)))
+	{
+		return false;
+	}
+	const FMdlStageDef& Stage = Database.Stages[0];
+	TArray<FMdlPartDef> Kinds;
+	for (const FName PartId : Stage.PartIds)
+	{
+		Kinds.Add(*Database.FindPart(PartId));
+	}
+
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	AMdlPartPile* Pile = World->SpawnActor<AMdlPartPile>();
+	Pile->Build(Kinds, Stage.Counts, Stage.PileSeed);
+
+	int32 Total = 0;
+	for (const int32 Count : Stage.Counts)
+	{
+		Total += Count;
+	}
+	const auto Settle = [this, Pile]()
+	{
+		for (int32 Frame = 0; Frame < 1800 && Pile->IsSettling(); ++Frame)
+		{
+			Pile->Tick(1.f / 60.f);
+		}
+		TestFalse(TEXT("더미가 멈춤"), Pile->IsSettling());
+	};
+	Settle();
+
+	TArray<FVector> Before;
+	for (int32 Item = 0; Item < Total; ++Item)
+	{
+		Before.Add(Pile->GetItemLocation(Item));
+	}
+
+	const FTransform Hand(FQuat::Identity, FVector(-40.0, -30.0, 14.0));
+	for (const int32 Capacity : { 1, 3, 6 })
+	{
+		for (int32 Kind = 0; Kind < Kinds.Num(); ++Kind)
+		{
+			TArray<int32> Taken;
+			TArray<FTransform> Poses;
+			for (int32 Item = 0; Item < Total && Taken.Num() < Capacity; ++Item)
+			{
+				if (Pile->GetKind(Item) == Kind)
+				{
+					Taken.Add(Item);
+					Poses.Add(Pile->Take(Item));
+					// 위 부품이 내려앉는 도중에도 이어서 집음
+					Pile->Tick(1.f / 60.f);
+				}
+			}
+			for (const int32 Item : Taken)
+			{
+				Pile->Restore(Item, Hand);
+			}
+			Settle();
+
+			int32 Moved = 0;
+			for (int32 Item = 0; Item < Total; ++Item)
+			{
+				Moved += !Pile->GetItemLocation(Item).Equals(Before[Item], 0.05);
+			}
+			TestEqual(FString::Printf(TEXT("손 %d개, 종류 %d: 자리가 바뀐 부품"), Capacity, Kind), Moved, 0);
+
+			const FTransform Again = Pile->Take(Taken[0]);
+			TestTrue(TEXT("방향도 그대로"), Again.GetRotation().AngularDistance(Poses[0].GetRotation()) < 0.03);
+			Pile->Restore(Taken[0], Again);
+			Settle();
+		}
+	}
+
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
 	return true;
 }
 

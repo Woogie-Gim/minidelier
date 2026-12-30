@@ -31,6 +31,9 @@ public:
 	/** 현재 자세에서 Landing 위치의 더미로 되돌림 */
 	void Return(int32 Item, const FTransform& From, const FVector2D& Landing, float VelocityZ = 0.f);
 
+	/** 현재 자세에서 꺼내기 전 자리와 쌓인 순서로 되돌림 */
+	void Restore(int32 Item, const FTransform& From);
+
 	/** 돌고 있어도 바닥에 닿기 직전인지 */
 	bool IsAboutToLand(int32 Item, const FVector& Location) const;
 	/** 해당 부품이 이 위치에 놓일 때의 중심 높이 */
@@ -45,6 +48,8 @@ private:
 	{
 		int32 Kind = 0;
 		int32 Instance = 0;
+		/** 쌓인 순서 번호. 클수록 위 */
+		int32 Rank = 0;
 		FVector Location = FVector::ZeroVector;
 		FQuat Rotation = FQuat::Identity;
 		FVector2D Home = FVector2D::ZeroVector;
@@ -60,6 +65,8 @@ private:
 
 	FVector2D ClampHome(const FVector2D& Location) const;
 	FQuat GetTargetRotation(const FItem& Item) const;
+	/** 현재 자세에서 제자리로 움직이기 시작 */
+	void Release(int32 Item, const FTransform& From, float VelocityZ);
 	void Settle();
 	void WriteInstance(const FItem& Item);
 	void RandomizePose(FItem& Item);
@@ -73,6 +80,7 @@ private:
 	TArray<FItem> Items;
 	/** 아래에서 위로 쌓인 순서 */
 	TArray<int32> Order;
+	int32 NextRank = 0;
 	TArray<int32> Moving;
 	FMdlHeightField Field;
 	FRandomStream Random;

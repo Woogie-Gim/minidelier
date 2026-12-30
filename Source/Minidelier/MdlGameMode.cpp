@@ -59,6 +59,13 @@ void AMdlGameMode::StartPlay()
 #endif
 
 	Session.Init(Counts, Database.GetBaseHandCapacity(), Stage.HouseSteps);
+#if !UE_BUILD_SHIPPING
+	int32 TestHand = 0;
+	if (FParse::Value(FCommandLine::Get(), TEXT("MdlHand="), TestHand))
+	{
+		Session.SetHandCapacity(TestHand);
+	}
+#endif
 
 	for (const TCHAR* Name : { TEXT("pick"), TEXT("place"), TEXT("wrong"), TEXT("drop"), TEXT("close"), TEXT("build"), TEXT("step"), TEXT("complete") })
 	{
@@ -105,7 +112,8 @@ void AMdlGameMode::TickAutoRun()
 {
 	const float Now = GetWorld()->GetTimeSeconds();
 	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
-	if (AMdlWorkbenchPawn* Pawn = Controller ? Cast<AMdlWorkbenchPawn>(Controller->GetPawn()) : nullptr)
+	AMdlWorkbenchPawn* Pawn = Controller ? Cast<AMdlWorkbenchPawn>(Controller->GetPawn()) : nullptr;
+	if (Pawn)
 	{
 		Pawn->SetAutoPlay(Now > 5.f);
 	}
@@ -124,6 +132,7 @@ void AMdlGameMode::TickAutoRun()
 	if ((bFinished && Now > FinishTime + 3.f) || Now > 240.f)
 	{
 		UE_LOG(LogMdl, Display, TEXT("자동 진행 종료: 완성 %s, 제자리 부품 %d/%d"), bFinished ? TEXT("예") : TEXT("아니오"), House->CountInPlace(), Session.GetTotal());
+		UE_LOG(LogMdl, Display, TEXT("손 %d개: %s"), Session.GetHandCapacity(), Pawn ? *Pawn->GetAutoReport() : TEXT("없음"));
 		FPlatformMisc::RequestExit(false);
 	}
 }

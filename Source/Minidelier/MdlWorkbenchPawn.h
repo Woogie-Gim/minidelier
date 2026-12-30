@@ -23,6 +23,7 @@ public:
 
 	/** 성능 측정과 동작 확인용 자동 진행 */
 	void SetAutoPlay(bool bEnable) { bAutoPlay = bEnable; }
+	FString GetAutoReport() const;
 
 private:
 	struct FHeld
@@ -65,6 +66,8 @@ private:
 	void UpdateAutoPlay(float DeltaSeconds);
 
 	bool PickItem(int32 Item);
+	/** 손에 든 것을 모두 집기 전 자리로 */
+	void CancelHeld();
 	void BeginDeposit(int32 Drawer);
 	void DepositOne();
 	void Bounce(const FHeld& Part, int32 Drawer);
@@ -103,4 +106,10 @@ private:
 	float AutoTimer = 0.f;
 	float AutoTime = 0.f;
 	FVector2D AutoCursor = FVector2D::ZeroVector;
+	int32 AutoDragSteps = 0;
+	int32 AutoDragHeld = 0;
+	int32 AutoDragMax = 0;
+	int32 AutoDragLosses = 0;
+	int32 AutoCancels = 0;
+	int32 AutoCancelFails = 0;
 };

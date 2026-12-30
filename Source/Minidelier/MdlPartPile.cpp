@@ -1,5 +1,6 @@
 #include "MdlPartPile.h"
 
+#include "Algo/BinarySearch.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -8,6 +9,7 @@ namespace
 	const FVector2D PileCenter(-12.0, 12.0);
 	const FVector2D PileHalf(32.0, 48.0);
 	constexpr float PileGravity = 900.f;
+	constexpr float RestoreSpeedUp = 110.f;
 }
 
 AMdlPartPile::AMdlPartPile()
@@ -62,6 +64,7 @@ void AMdlPartPile::Build(const TArray<FMdlPartDef>& InKinds, const TArray<int32>
 	for (int32 Index = 0; Index < Order.Num(); ++Index)
 	{
 		FItem& Item = Items[Order[Index]];
+		Item.Rank = NextRank++;
 		const double Angle = Random.FRandRange(0.f, UE_TWO_PI);
 		const double Distance = FMath::Pow(Random.FRand(), 0.62f);
 		Item.Home = ClampHome(PileCenter + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * Distance * Spread);
@@ -181,14 +184,28 @@ FTransform AMdlPartPile::Take(int32 Index)
 void AMdlPartPile::Return(int32 Index, const FTransform& From, const FVector2D& Landing, float VelocityZ)
 {
 	FItem& Item = Items[Index];
+	Item.Home = ClampHome(Landing);
+	RandomizePose(Item);
+	Item.Rank = NextRank++;
+	Order.Add(Index);
+	Release(Index, From, VelocityZ);
+}
+
+void AMdlPartPile::Restore(int32 Index, const FTransform& From)
+{
+	const int32 At = Algo::LowerBoundBy(Order, Items[Index].Rank, [this](int32 Other) { return Items[Other].Rank; });
+	Order.Insert(Index, At);
+	Release(Index, From, RestoreSpeedUp);
+}
+
+void AMdlPartPile::Release(int32 Index, const FTransform& From, float VelocityZ)
+{
+	FItem& Item = Items[Index];
 	Item.bInPile = true;
 	Item.Delay = 0.f;
 	Item.VelocityZ = VelocityZ;
 	Item.Location = From.GetLocation();
 	Item.Rotation = From.GetRotation();
-	Item.Home = ClampHome(Landing);
-	RandomizePose(Item);
-	Order.Add(Index);
 	if (!Item.bMoving)
 	{
 		Item.bMoving = true;

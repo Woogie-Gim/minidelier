@@ -141,23 +141,41 @@ void AMdlWorkbenchPawn::PressPrimary()
 		bDragging = true;
 		return;
 	}
-	if (!Held.IsEmpty())
-	{
-		const int32 Drawer = GameMode->GetCabinet()->Trace(Origin, Dir);
-		if (Drawer != INDEX_NONE)
-		{
-			BeginDeposit(Drawer);
-			return;
-		}
-	}
 
-	bDragging = true;
-	const int32 Item = GameMode->GetPile()->Trace(Origin, Dir, GameMode->GetSession().GetHeldKind());
-	if (Item != INDEX_NONE && !PickItem(Item))
+	const FMdlSortSession& Session = GameMode->GetSession();
+	const AMdlPartPile* Pile = GameMode->GetPile();
+	const int32 Drawer = GameMode->GetCabinet()->Trace(Origin, Dir);
+	const int32 Item = Pile->Trace(Origin, Dir, Session.GetHeldKind());
+	switch (Session.GetClickAction(Drawer, Item != INDEX_NONE ? Pile->GetKind(Item) : INDEX_NONE))
 	{
-		// 더 들 수 없음을 작게 알림
-		GameMode->PlaySfx(TEXT("drop"), 0.7f, 0.5f);
+	case EMdlClickAction::Deposit:
+		BeginDeposit(Drawer);
+		break;
+	case EMdlClickAction::Pick:
+		bDragging = true;
+		PickItem(Item);
+		break;
+	case EMdlClickAction::Cancel:
+		// 누른 채 움직여도 바로 다시 집지 않게 드래그는 시작하지 않음
+		CancelHeld();
+		break;
+	default:
+		bDragging = true;
+		break;
 	}
+}
+
+void AMdlWorkbenchPawn::CancelHeld()
+{
+	bDragging = false;
+	for (const FHeld& Part : Held)
+	{
+		GameMode->GetPile()->Restore(Part.Item, FTransform(Part.Rotation, Part.Location, Part.Scale));
+		ReleaseMesh(Part.Component);
+	}
+	Held.Reset();
+	GameMode->GetSession().DropAll();
+	GameMode->PlaySfx(TEXT("drop"));
 }
 
 void AMdlWorkbenchPawn::ReleasePrimary()
@@ -498,6 +516,13 @@ void AMdlWorkbenchPawn::UpdateAutoPlay(float DeltaSeconds)
 	AutoTime += DeltaSeconds;
 	ViewYawTarget = Session.IsStageComplete() ? 0.f : 35.f * FMath::Sin(AutoTime * 0.35f);
 
+	// 연속 집기 중에 손에서 빠지면 취소로 잘못 처리된 것
+	if (bDragging)
+	{
+		AutoDragLosses += Held.Num() < AutoDragHeld;
+		AutoDragHeld = Held.Num();
+	}
+
 	AutoTimer += DeltaSeconds;
 	if (DepositDrawer != INDEX_NONE || AutoTimer < 0.1f || Session.IsStageComplete())
 	{
@@ -513,6 +538,48 @@ void AMdlWorkbenchPawn::UpdateAutoPlay(float DeltaSeconds)
 			ReleasePrimary();
 		}
 	};
+
+	const auto GetTopmost = [this, &Session](int32 Kind)
+	{
+		return GameMode->GetPile()->FindTopmost(Kind != INDEX_NONE ? Kind : FMath::RandHelper(Session.GetNumKinds()));
+	};
+
+	// 손이 찬 뒤에도 몇 번 더 다른 부품 위로 지나감
+	if (bDragging)
+	{
+		if (++AutoDragSteps > Session.GetHandCapacity() + 2)
+		{
+			AutoDragMax = FMath::Max(AutoDragMax, Held.Num());
+			ReleasePrimary();
+			return;
+		}
+		const int32 Next = GetTopmost(Session.CanPick(Session.GetHeldKind()) ? Session.GetHeldKind() : INDEX_NONE);
+		if (Next != INDEX_NONE)
+		{
+			PlayerController->ProjectWorldLocationToScreen(GameMode->GetPile()->GetItemLocation(Next), AutoCursor);
+		}
+		return;
+	}
+	if (Held.IsEmpty() && Session.GetHandCapacity() > 1)
+	{
+		const int32 First = GetTopmost(INDEX_NONE);
+		if (First != INDEX_NONE && PlayerController->ProjectWorldLocationToScreen(GameMode->GetPile()->GetItemLocation(First), AutoCursor))
+		{
+			AutoDragSteps = 0;
+			PressPrimary();
+			AutoDragHeld = Held.Num();
+		}
+		return;
+	}
+
+	// 빈 곳이나 부품을 클릭해 취소
+	if (!Held.IsEmpty() && FMath::FRand() < 0.1f)
+	{
+		const int32 Full = Session.GetHeldCount() >= Session.GetHandCapacity() ? GetTopmost(INDEX_NONE) : INDEX_NONE;
+		Click(Full != INDEX_NONE && FMath::RandBool() ? GameMode->GetPile()->GetItemLocation(Full) : FVector(-55.0, -30.0, 0.0));
+		++(Held.IsEmpty() ? AutoCancels : AutoCancelFails);
+		return;
+	}
 
 	// 화면에 보이는 부품을 실제 클릭과 같은 경로로 집음
 	const int32 Before = Session.GetHeldCount();
@@ -544,6 +611,11 @@ void AMdlWorkbenchPawn::UpdateAutoPlay(float DeltaSeconds)
 		Drawer = Other;
 	}
 	Click(GameMode->GetCabinet()->GetMouth(Drawer) - FVector(0.0, 0.0, 6.0));
+}
+
+FString AMdlWorkbenchPawn::GetAutoReport() const
+{
+	return FString::Printf(TEXT("취소 %d회, 취소 실패 %d회, 연속 집기 최대 %d개, 연속 집기 중 취소 %d회"), AutoCancels, AutoCancelFails, AutoDragMax, AutoDragLosses);
 }
 
 int32 AMdlWorkbenchPawn::AcquireMesh(int32 Kind, bool bPhysics)

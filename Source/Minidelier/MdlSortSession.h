@@ -16,6 +16,16 @@ enum class EMdlDepositResult : uint8
 	StageCompleted
 };
 
+/** 왼쪽 클릭으로 할 일 */
+enum class EMdlClickAction : uint8
+{
+	None,
+	Pick,
+	Deposit,
+	/** 손에 든 것을 모두 원래 자리로 */
+	Cancel
+};
+
 /** 정답 판정과 수량과 코인을 다루는 순수 로직 */
 class MINIDELIER_API FMdlSortSession
 {
@@ -25,6 +35,9 @@ public:
 	/** 더미에서 1개 집기. 손에는 한 종류만 */
 	bool TryPick(int32 Kind);
 	bool CanPick(int32 Kind) const;
+
+	/** 클릭한 서랍과 부품 종류로 할 일 결정. 없으면 INDEX_NONE */
+	EMdlClickAction GetClickAction(int32 DrawerKind, int32 PartKind) const;
 
 	/** 손에 든 것을 모두 더미로. 내려놓은 수 반환 */
 	int32 DropAll();

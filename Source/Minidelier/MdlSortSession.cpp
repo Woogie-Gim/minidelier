@@ -36,6 +36,19 @@ bool FMdlSortSession::TryPick(int32 Kind)
 	return true;
 }
 
+EMdlClickAction FMdlSortSession::GetClickAction(int32 DrawerKind, int32 PartKind) const
+{
+	if (HeldCount > 0 && Kinds.IsValidIndex(DrawerKind))
+	{
+		return EMdlClickAction::Deposit;
+	}
+	if (CanPick(PartKind))
+	{
+		return EMdlClickAction::Pick;
+	}
+	return HeldCount > 0 ? EMdlClickAction::Cancel : EMdlClickAction::None;
+}
+
 int32 FMdlSortSession::DropAll()
 {
 	const int32 Dropped = HeldCount;
