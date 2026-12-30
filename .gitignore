@@ -1,0 +1,15 @@
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+Releases/
+.vs/
+.idea/
+*.sln
+*.slnx
+*.suo
+*.VC.db
+*.blend1
+__pycache__/
+.claude/settings.local.json
