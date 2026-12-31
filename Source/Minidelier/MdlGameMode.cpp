@@ -136,6 +136,7 @@ void AMdlGameMode::StartPlay()
 	if (BenchParts > 0)
 	{
 		SaveSlot.Reset();
+		FParse::Value(CommandLine, TEXT("MdlStage="), StartStage);
 	}
 #endif
 
@@ -159,8 +160,13 @@ void AMdlGameMode::StartPlay()
 #if !UE_BUILD_SHIPPING
 	if (BenchParts > 0)
 	{
-		// 종류 수는 그대로 두고 수량만 늘림
-		for (int32 Kind = 0; Kind < Counts.Num(); ++Kind)
+		int32 StageParts = 0;
+		for (const int32 Count : Counts)
+		{
+			StageParts += Count;
+		}
+		// 스테이지 수량과 다르면 종류 수는 그대로 두고 수량만 바꿈
+		for (int32 Kind = 0; Kind < Counts.Num() && StageParts != BenchParts; ++Kind)
 		{
 			Counts[Kind] = BenchParts / Counts.Num() + (Kind < BenchParts % Counts.Num() ? 1 : 0);
 		}
