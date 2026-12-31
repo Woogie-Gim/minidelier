@@ -1,7 +1,7 @@
 """견본 렌더. 사용: blender --background --factory-startup --python 이파일 -- 종류 저장경로 [초안]
 
-종류: brick_before, brick_after, materials, palette, parts, house, house_game, house_view, house_screen
-house_view는 게임 카메라와 같은 위치에서 집만 확대하고 house_screen은 게임 화면 전체 구도. --yaw=각도로 집과 받침을 돌림
+종류: brick_before, brick_after, materials, palette, parts, all_parts, report, house, house_game, house_view, house_screen
+house_view는 게임 카메라와 같은 위치에서 집만 확대하고 house_screen은 게임 화면 전체 구도. --house=이름으로 집을 고르고 --yaw=각도로 방향을 바꿔 봄
 같은 종류는 카메라와 조명이 항상 같음. 이미 있는 파일은 덮어쓰지 않음
 """
 import json
@@ -14,8 +14,10 @@ from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import bakery_layout
+import bases
+import houses
 import mdl_parts as mp
+import world_parts
 
 
 def reset():
@@ -147,6 +149,23 @@ def shot_palette():
     camera((0, -30, 42), (0, -0.4, 0.5), 43)
 
 
+def shot_all_parts():
+    """전체 60종. 표지판과 막대는 게임에서 놓이는 자세"""
+    stage(34)
+    for i, (name, (size, make)) in enumerate(world_parts.PARTS.items()):
+        x, y = (i % 10 - 4.5) * 10.0, (2.5 - i // 10) * 9.0
+        mesh = make(name)
+        turn = Matrix.Rotation(math.radians(22), 4, "Z")
+        height = size[2] / 2
+        if size[2] == 8.0:
+            turn = turn @ Matrix.Rotation(math.radians(90), 4, "Y")
+            height = size[0] / 2
+        place(mesh, Matrix.Translation((x, y, height)) @ turn)
+        if name.startswith("plate"):
+            place(mesh, Matrix.Translation((x + 1.2, y - 4.4, height)) @ turn @ Matrix.Rotation(math.pi, 4, "X"))
+    camera((0, -78, 96), (0, -1.0, 0.5), 38)
+
+
 def shot_parts():
     stage(18)
     for i, (name, (size, make)) in enumerate(mp.BAKERY.items()):
@@ -156,60 +175,64 @@ def shot_parts():
     camera((0, -54, 52), (0, -0.4, 0.5), 47)
 
 
-def game_camera(zoom):
-    """게임의 카메라. 집을 원점으로 옮긴 위치이고 값은 MdlWorkbenchPawn과 MdlGameMode에서 가져옴"""
-    pitch, fov, distance, focus, house = 60.0, 35.0, 375.0, (16.0, 0.0), (-6.0, -72.0)
-    fx, fy = focus[0] - house[0], -(focus[1] - house[1])
+def game_camera(zoom, view, house, high):
+    """게임의 카메라. 집을 원점으로 옮긴 위치. view는 [거리, 초점 x, 초점 y], house는 집 위치"""
+    pitch, fov = 60.0, 35.0
+    distance, fx, fy = view[0], view[1] - house[0], -(view[2] - house[1])
     at = (fx - distance * math.cos(math.radians(pitch)), fy, distance * math.sin(math.radians(pitch)))
     data = camera(at, (fx, fy, 0), 18.0 / math.tan(math.radians(fov / 2)))
     if zoom > 1:
         # 위치와 방향은 그대로 두고 화면 일부만 확대
         scene = bpy.context.scene
         bpy.context.view_layer.update()
-        spot = world_to_camera_view(scene, scene.camera, Vector((0, 0, 9)))
+        spot = world_to_camera_view(scene, scene.camera, Vector((0, 0, high)))
         data.lens *= zoom
         data.shift_x = zoom * (spot.x - 0.5)
         data.shift_y = zoom * (spot.y - 0.5) * scene.render.resolution_y / scene.render.resolution_x
 
 
-def shot_house(view, yaw=0.0):
-    stage(32)
-    s = mp.Shape(41)
-    s.lathe([(0, 0), (32, 0), (32.6, 0.2), (32.6, 0.45), (32.2, 0.6), (0, 0.6)], "Plant_olive", 96)
-    place(s.build("Base", (65.2, 65.2, 0.6)), Matrix.Translation((0, 0, 0.3)))
+def shot_house(view, house_id, yaw=None):
+    info = houses.HOUSES[house_id]
+    radius = info["radius"]
+    stage(radius)
+    place(bases.make(house_id, radius), Matrix())
     count = 0
     # 언리얼의 yaw는 블렌더와 도는 방향이 반대
-    turn = Matrix.Rotation(math.radians(-yaw), 4, "Z")
-    for kind, slots in bakery_layout.bakery().items():
-        mesh = mp.BAKERY[kind][1](kind)
+    turn = Matrix.Rotation(math.radians(-(info["yaw"] if yaw is None else yaw)), 4, "Z")
+    for kind, slots in info["layout"]().items():
+        mesh = world_parts.PARTS[kind][1](kind)
         for slot in slots:
             place(mesh, turn @ unreal_matrix(slot))
             count += 1
-    print("PARTS", count)
+    print("PARTS", house_id, count)
     # 창 안의 불빛
-    for name in ("Glass_sky",):
-        bsdf = next(n for n in bpy.data.materials[name].node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-        bsdf.inputs["Emission Strength"].default_value = 2.2
+    for name, power in (("Glass_sky", 2.2), ("Glass_yellow", 5.0)):
+        if name in bpy.data.materials:
+            bsdf = next(n for n in bpy.data.materials[name].node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+            bsdf.inputs["Emission Strength"].default_value = power
     if view in ("view", "screen"):
-        game_camera(2.5 if view == "view" else 1.0)
+        # 집이 화면을 채우게 확대
+        game_camera(info["view"][0] / 375 * 2.5 * 32 / radius if view == "view" else 1.0, info["view"], info["place"], info["high"])
     elif view == "game":
-        # 게임 카메라처럼 높은 곳에서
         camera((-105, 0, 165), (1, 0, 6), 58)
     else:
-        camera((-124, 66, 84), (0, 0, 13), 57)
+        k = radius / 32
+        camera((-124 * k, 66 * k, 84 * k), (0, 0, 13), 57)
 
 
 def report():
-    for name, (size, make) in mp.BAKERY.items():
+    for name, (size, make) in world_parts.PARTS.items():
         mesh = make(name)
         dims = [round(max(v.co[i] for v in mesh.vertices) - min(v.co[i] for v in mesh.vertices), 4) for i in range(3)]
-        print("TRI", name, len(mesh.polygons), dims, [m.name for m in mesh.materials])
+        longest = max(size)
+        ok = len(mesh.polygons) <= (400 if longest == 3 else 900) and longest in (3, 5, 8) and all(abs(d - v) < 0.05 for d, v in zip(dims, size))
+        print("TRI", name, len(mesh.polygons), dims, "통과" if ok else "실패", [m.name for m in mesh.materials])
 
 
 def export(out, name):
     """부품 하나를 언리얼용 FBX로"""
     out.parent.mkdir(parents=True, exist_ok=True)
-    obj = place(mp.BAKERY[name][1](name), Matrix())
+    obj = place(world_parts.PARTS[name][1](name), Matrix())
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.export_scene.fbx(filepath=str(out), use_selection=True, object_types={"MESH"}, mesh_smooth_type="FACE", use_tspace=True, add_leaf_bones=False, bake_anim=False)
@@ -218,8 +241,10 @@ def export(out, name):
 
 def main():
     args = sys.argv[sys.argv.index("--") + 1:]
-    yaw = sum(float(a[6:]) for a in args if a.startswith("--yaw="))
-    args = [a for a in args if not a.startswith("--yaw=")]
+    options = dict(a[2:].split("=") for a in args if a.startswith("--"))
+    args = [a for a in args if not a.startswith("--")]
+    yaw = float(options["yaw"]) if "yaw" in options else None
+    house = options.get("house", "alley_bakery")
     kind, out = args[0], Path(args[1]).resolve() if len(args) > 1 else None
     draft = len(args) > 2
     scene = reset()
@@ -234,9 +259,9 @@ def main():
     scene.render.resolution_x, scene.render.resolution_y = (full[0] * 11 // 20, full[1] * 11 // 20) if draft else full
     {
         "brick_before": lambda: shot_brick(False), "brick_after": lambda: shot_brick(True),
-        "materials": shot_materials, "palette": shot_palette, "parts": shot_parts,
-        "house": lambda: shot_house("front"), "house_game": lambda: shot_house("game", yaw),
-        "house_view": lambda: shot_house("view", yaw), "house_screen": lambda: shot_house("screen", yaw),
+        "materials": shot_materials, "palette": shot_palette, "parts": shot_parts, "all_parts": shot_all_parts,
+        "house": lambda: shot_house("front", house), "house_game": lambda: shot_house("game", house, yaw),
+        "house_view": lambda: shot_house("view", house, yaw), "house_screen": lambda: shot_house("screen", house, yaw),
     }[kind]()
     scene.cycles.samples = 48 if draft else 144
     scene.render.filepath = str(out)
