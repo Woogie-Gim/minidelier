@@ -8,6 +8,8 @@ public class Minidelier : ModuleRules
 	public Minidelier(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		// 파일마다 같은 이름의 상수를 두므로 소스를 묶어 컴파일하지 않음
+		bUseUnity = false;
 	
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput" });
 
