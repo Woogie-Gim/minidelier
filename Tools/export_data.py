@@ -86,6 +86,23 @@ def turn(points, yaw):
     return [[round(x * c - y * s, 2), round(x * s + y * c, 2)] for x, y in points]
 
 
+def screen(x, y, z, focus, distance):
+    """기본 시점에서 1920x1080 화면의 자리. 아래로 60도, 가로 시야 35도"""
+    lens = math.tan(math.radians(17.5)) / 960
+    ahead, down = x - focus + distance * 0.5, z - distance * math.sqrt(0.75)
+    depth = ahead * 0.5 - down * math.sqrt(0.75)
+    return 960 + y / depth / lens, 540 - (ahead * math.sqrt(0.75) + down * 0.5) / depth / lens
+
+
+def frame(near, label, top):
+    """앞끝이 화면 아래에 닿고 뒷줄 글자가 top 아래에 오는 가장 가까운 시점"""
+    for distance in range(280, 700):
+        focus = next(f / 10 for f in range(-1500, 1500) if screen(near, 0, 0, f / 10, distance)[1] >= 1057)
+        if screen(label[0] + 1.7, 0, label[1], focus, distance)[1] >= top:
+            return distance, focus
+    raise ValueError("시점을 찾지 못함")
+
+
 def plan(kinds, radius, rows, half):
     """집과 더미와 서랍장과 카메라 자리. 앞은 -x"""
     columns = math.ceil(kinds / rows)
@@ -95,18 +112,21 @@ def plan(kinds, radius, rows, half):
     pile = [round(18.0 - depth, 1), round((2 * ring + 4.0 + 2 * half) / 2 - half, 1)]
     pitch = {10: 15.0, 13: 14.0, 16: 13.0, 19: 12.6, 23: 12.2}[columns]
     near = 20.0 - 2 * ring
-    distance = round((24.0 + rows * ROW_GAP + 16.0 - near) / 0.414)
-    distance = max(distance, math.ceil((columns * pitch + 12) / 0.6))
+    # 뒷줄 개수 글자가 화면 위에 다 보이게. 왼쪽 위 글자판과 겹치는 너비면 그 아래로 내림
+    label = (24.0 + (rows - 1) * ROW_GAP + 26.6, (rows - 1) * 8.0 + 12.1)
+    distance, focus = frame(near, label, 26)
+    if screen(label[0], -columns * pitch / 2, label[1], focus, distance)[0] < 375:
+        distance, focus = frame(near, label, 86)
     return {
         "house": house, "pile": pile + [depth, half], "cabinet": {"rows": rows, "pitch": pitch},
-        "viewDistance": distance, "viewFocus": [round(near - 3 + 0.186 * distance, 1), 0.0],
+        "viewDistance": distance, "viewFocus": [focus, 0.0],
     }
 
 
 # 앞의 두 스테이지는 확인받은 자리를 지킴
 EARLY = {
     "brick_well": {"house": [-6, -72], "pile": [-12, 12, 32, 48], "cabinet": {"rows": 1, "pitch": 15}, "viewDistance": 305, "viewFocus": [12, -10]},
-    "country_cabin": {"house": [-16, -76], "pile": [-12, 12, 32, 48], "cabinet": {"rows": 1, "pitch": 15}, "viewDistance": 375, "viewFocus": [16, 0]},
+    "country_cabin": {"house": [-16, -76], "pile": [-12, 12, 32, 48], "cabinet": {"rows": 1, "pitch": 15}, "viewDistance": 375, "viewFocus": [19, 0]},
 }
 
 

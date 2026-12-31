@@ -6,7 +6,7 @@ from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCES = {
-    "brick_well": "brick_well_house_view_clay_v1", "country_cabin": "country_cabin_house_view_clay_v1", "alley_bakery": "alley_bakery_house_view_clay_v1",
+    "brick_well": "brick_well_house_view_clay_v2", "country_cabin": "country_cabin_house_view_clay_v2", "alley_bakery": "alley_bakery_house_view_clay_v1",
     "hanok": "hanok_house_view_clay_v1", "lighthouse": "lighthouse_house_view_clay_v1", "greenhouse": "greenhouse_house_view_clay_v1", "cliff": "cliff_house_view_clay_v1",
 }
 SIZE = (1056, 594)

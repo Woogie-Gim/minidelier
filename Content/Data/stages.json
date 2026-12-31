@@ -80,7 +80,7 @@
     "pitch": 15
    },
    "viewDistance": 375,
-   "viewFocus": [16, 0],
+   "viewFocus": [19, 0],
    "parts": [
     {
      "id": "brick",
@@ -156,8 +156,8 @@
     "rows": 2,
     "pitch": 15.0
    },
-   "viewDistance": 377,
-   "viewFocus": [11.1, 0.0],
+   "viewDistance": 393,
+   "viewFocus": [14.2, 0.0],
    "parts": [
     {
      "id": "brick_m",
@@ -257,8 +257,8 @@
     "rows": 2,
     "pitch": 14.0
    },
-   "viewDistance": 406,
-   "viewFocus": [4.5, 0.0],
+   "viewDistance": 454,
+   "viewFocus": [13.1, 0.0],
    "parts": [
     {
      "id": "brick",
@@ -382,8 +382,8 @@
     "rows": 2,
     "pitch": 13.0
    },
-   "viewDistance": 435,
-   "viewFocus": [-2.1, 0.0],
+   "viewDistance": 486,
+   "viewFocus": [6.8, 0.0],
    "parts": [
     {
      "id": "brick",
@@ -531,8 +531,8 @@
     "rows": 2,
     "pitch": 12.6
    },
-   "viewDistance": 464,
-   "viewFocus": [-8.7, 0.0],
+   "viewDistance": 519,
+   "viewFocus": [0.7, 0.0],
    "parts": [
     {
      "id": "brick_m",
@@ -704,8 +704,8 @@
     "rows": 2,
     "pitch": 12.2
    },
-   "viewDistance": 536,
-   "viewFocus": [-25.3, 0.0],
+   "viewDistance": 601,
+   "viewFocus": [-14.6, 0.0],
    "parts": [
     {
      "id": "brick",

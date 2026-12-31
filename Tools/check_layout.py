@@ -30,4 +30,4 @@ def check(name, make):
 
 if __name__ == "__main__":
     check("우물", m.brick_well)
-    check("오두막 안", m.country_cabin_v3)
+    check("오두막", m.country_cabin)

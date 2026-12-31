@@ -46,14 +46,12 @@ def brick_well():
     trees = [(16.6, 5.0, 3), (19.2, 0.6, 1), (13.4, 9.8, 2), (17.6, 9.6, 1), (14.6, -12.0, 3), (17.4, -8.6, 2), (10.6, -16.0, 1), (-8.6, 18.0, 2)]
     parts["cone"] = {"slots": [flat(x, y, BASE + 2.5 + 2.5 * level, 53.0 * i + 25.0 * level) for i, (x, y, count) in enumerate(trees) for level in range(count)]}
 
-    # 나무통 두 더미와 길가의 통. 숫자는 쌓은 단, 등은 고른 자리에만
-    barrels = [(-2.4, -17.6, 2, 0), (0.6, -18.4, 1, 1), (-0.6, -20.6, 1, 0), (-5.4, -18.6, 1, 1), (-3.4, -20.8, 1, 0), (4.5, -20.5, 2, 1),
-               (3.4, 18.4, 2, 1), (6.4, 18.4, 1, 0), (4.8, 20.4, 1, 1), (-16.8, 10.8, 1, 1), (-19.2, 9.4, 1, 0), (-16.4, -9.8, 1, 1)]
+    # 나무통 두 더미와 길가의 통. 숫자는 쌓은 단과 등을 얹는지
+    barrels = [(-2.4, -17.6, 2, 1), (0.6, -18.4, 1, 1), (-0.6, -20.6, 1, 0), (-5.4, -18.6, 1, 1), (-2.8, -20.8, 1, 1), (4.5, -20.5, 2, 1),
+               (3.4, 18.4, 2, 1), (6.7, 18.9, 1, 1), (4.0, 20.7, 1, 1), (-16.8, 10.8, 1, 1), (-19.2, 9.4, 1, 0), (-16.4, -9.8, 1, 1)]
     parts["barrel"] = {"slots": [flat(x, y, BASE + 1.5 + 3.0 * level, 40.0 * i) for i, (x, y, count, _) in enumerate(barrels) for level in range(count)]}
     lamps = [flat(x, y, BASE + 3.0 * count + 1.5) for x, y, count, lit in barrels if lit]
-    # 나머지 등은 우물 턱의 앞쪽 셋과 나무통 옆, 길 끝에
-    curb = [parts["cube"]["slots"][i] for i in (6, 7, 10)]
-    lamps += [flat(x, y, BASE + 4.5) for x, y, *_ in curb]
+    # 나머지 등은 나무통 옆과 길 끝의 땅에. 돌 위에 얹으면 떠 보임
     lamps += [flat(x, y, BASE + 1.5) for x, y in ((-7.8, -17.6), (9.0, 17.2), (-19.0, -9.0), (-13.6, 12.4), (15.6, -4.6))]
     parts["ball"] = {"slots": lamps}
 
@@ -82,8 +80,8 @@ def brick_well():
     return {"baseRadius": 22.0, "parts": parts}
 
 
-def country_cabin():
-    """앞은 -x. 용마루는 y 방향. 벽은 24 x 16"""
+def cabin_body():
+    """집과 종류별 부품 수. 둘레 장식의 자리는 country_cabin에서 다시 정함. 앞은 -x. 용마루는 y 방향. 벽은 24 x 16"""
     parts = {}
     floor = BASE + 1.8
     course = 1.6
@@ -192,12 +190,12 @@ def country_cabin():
     return {"baseRadius": 31.0, "parts": parts}
 
 
-def country_cabin_v3():
-    """둘레 장식을 다시 놓은 개선안. 집과 종류별 부품 수는 그대로이고 확인 전에는 게임 데이터에 쓰지 않음
+def country_cabin():
+    """집에 둘레 장식을 놓은 전체 배치
 
     화면에서 앞쪽은 이 좌표의 (-0.82, 0.57) 방향. 그쪽에는 나무를 두지 않음
     """
-    result = country_cabin()
+    result = cabin_body()
     parts = result["parts"]
     before = {kind: len(info["slots"]) for kind, info in parts.items()}
     flat = lambda x, y, z, yaw=0.0: [x, y, z, 0, yaw, 0]
@@ -232,9 +230,9 @@ def country_cabin_v3():
             trees[kind_of[letter]].append(flat(x, y, z + (1.5 if letter == "b" else 2.5), 53.0 * i + 20.0 * z))
             z += rise[letter]
 
-    # 사과 통. 굴뚝 옆과 문 옆에 모아 두고 빈 통은 집 뒤쪽에
-    full = [(-4.8, 14.0), (-7.6, 14.2), (-5.8, 16.6), (-10.2, 6.4), (-10.2, 9.4), (-12.9, 8.0)]
-    trees["barrel_brown"] += [flat(x, y, BASE + 1.5, 40.0 * i) for i, (x, y) in enumerate(full)]
+    # 빈 통. 굴뚝 옆과 문 옆, 집 뒤쪽에
+    empty = [(-4.8, 14.0), (-7.6, 14.2), (-5.8, 16.6), (-10.2, 6.4), (-10.2, 9.4), (-12.9, 8.0)]
+    trees["barrel_brown"] += [flat(x, y, BASE + 1.5, 40.0 * i) for i, (x, y) in enumerate(empty)]
     trees["barrel_brown"] += [flat(x, y, BASE + z, 70.0 * x) for x, y, z in ((4.6, 14.0, 1.5), (7.2, 14.0, 1.5), (7.2, 14.0, 4.5), (5.8, 16.6, 1.5), (8.6, 16.6, 1.5), (4.6, 14.0, 4.5))]
     for kind, slots in trees.items():
         parts[kind]["slots"] = slots
@@ -245,12 +243,12 @@ def country_cabin_v3():
     bushes += [(18.4, 7.8), (21.2, 6.4), (22.6, 1.6), (16.2, 12.6), (4.6, 26.2), (3.2, 18.6), (-16.4, -15.2), (-4.4, -27.8), (11.0, 14.4)]
     parts["ball_green"]["slots"] = [flat(x, y, BASE + 1.5, 77.0 * i) for i, (x, y) in enumerate(bushes)]
 
-    # 사과: 덤불 위 7, 통 위 6, 짚 위 8, 나무 밑에 떨어진 4
-    fruit = [flat(x, y, BASE + 4.5, 40.0 * i) for i, (x, y) in enumerate(bushes[:7] + full)]
+    # 사과: 덤불 위 7, 짚 위 8, 나무 밑에 떨어진 10
+    fruit = [flat(x, y, BASE + 4.5, 40.0 * i) for i, (x, y) in enumerate(bushes[:7])]
     for x, y in trays:
         fruit += [flat(x + 1.74 * math.cos(math.radians(a)), y + 1.74 * math.sin(math.radians(a)), BASE + 2.4, a) for a in (20, 140, 260)]
         fruit.append(flat(x, y, BASE + 2.4 + 2.3, 75.0))
-    fruit += [flat(x, y, BASE + 1.5, 90.0 * i) for i, (x, y) in enumerate(((13.0, 19.6), (16.3, 20.2), (15.8, 16.6), (16.4, 24.4)))]
+    fruit += [flat(x, y, BASE + 1.5, 90.0 * i) for i, (x, y) in enumerate(((13.0, 19.6), (16.3, 20.2), (15.8, 16.6), (16.4, 24.4), (12.0, 24.4), (21.4, 19.2), (18.9, 14.6), (-9.9, -23.6), (-12.0, -26.1), (-11.9, -20.4)))]
     parts["ball_red"]["slots"] = fruit
 
     # 낮은 대문 기둥과 짚단 마당 옆의 짧은 돌담
