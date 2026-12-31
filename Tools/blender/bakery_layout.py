@@ -2,6 +2,8 @@
 import math
 
 BASE = 0.6
+# 게임 카메라에서 앞면과 옆면이 함께 보이게 집과 받침을 돌리는 각도
+YAW = 35.0
 FRONT, BACK, SIDE = -2.0, 14.0, 13.0
 COURSE = 1.6
 
@@ -130,8 +132,9 @@ def bakery():
     ridge = eave + 9.6
     for d in (-1, 1):
         for r in range(4):
-            away = 2.2 + 3.55 * r
-            lift = 0.35 + 0.12 * r
+            # 많이 겹쳐 처마를 짧게. 위에서 볼 때 2층 창이 가려지지 않게 함
+            away = 2.2 + 2.75 * r
+            lift = 0.35 + 0.08 * r
             for i in range(9):
                 add("rooftile", mid + d * (away - lift) * 0.7071 + d * lift * 1.4142, (i - 4) * 3.5, ridge - away * 0.7071, -d * 41, 0, 0)
     for i in range(7):
@@ -198,7 +201,7 @@ def bakery():
     for i in range(9):
         add("bush", BACK + 3.4, (i - 4) * 3.2, BASE + 1.4, 0, 47 * i, 0)
     for i in range(5):
-        add("bush", 0.5 + 3.1 * i, SIDE + 3.6, BASE + 1.4, 0, 71 * i, 0)
+        add("bush", 0.5 + 3.1 * i, SIDE + (3.4, 4.0, 3.3, 3.8, 3.5)[i], BASE + 1.4, 0, 71 * i, 0)
 
     # 왼쪽 앞의 벽돌 꽃밭
     fx, fy = -12.5, -21.0
@@ -218,9 +221,10 @@ def bakery():
     for i in range(4):
         for d in (0.0, 3.3):
             add("paver_s", -5.5 + 3.3 * i, -(SIDE + 3.2) - d, BASE + 0.5, 0, 90 * (i % 4), 0)
-    for v in range(-50, 100, 10):
-        if v % 20:
-            add("bush", 27.0 * math.cos(math.radians(v)), 27.0 * math.sin(math.radians(v)), BASE + 1.4, 0, v * 3, 0)
+    yard = [(27.0 * math.cos(math.radians(v)), 27.0 * math.sin(math.radians(v))) for v in (-50, -30, -10)]
+    yard += [(26.3, 5.0), (24.6, 9.4), (17.9, 20.2), (6.6, 26.6), (-1.2, 22.0)]
+    for i, (x, y) in enumerate(yard):
+        add("bush", x, y, BASE + 1.4, 0, 47 * i, 0)
 
     # 집 뒤 화덕용 장작 두 더미와 뒷길
     for y, rows in ((-5.0, (6, 5, 4, 3)), (6.5, (4, 3, 2, 1))):
@@ -232,8 +236,9 @@ def bakery():
 
     # 화분과 꽃
     spots = [(-7.6, 13.0), (-4.6, 2.9 + 0.9), (-4.6, -3.8)]
-    spots += [(27.0 * math.cos(a), 27.0 * math.sin(a)) for a in (math.radians(v) for v in (-152, -140, -40, -20, 0, 20, 40, 60, 80, 100, 152))]
-    spots += [(-1.0 + 4.0 * i, SIDE + 7.4) for i in range(5)]
+    spots += [(27.0 * math.cos(a), 27.0 * math.sin(a)) for a in (math.radians(v) for v in (-152, -140, -40, -20, 0, 152))]
+    # 오른쪽 마당은 두세 개씩 모아 흩어 놓음
+    spots += [(-3.6, 17.0), (-5.4, 20.4), (2.4, 20.9), (4.9, 23.4), (1.2, 24.6), (9.2, 24.9), (12.6, 20.3), (15.0, 22.6), (19.6, 16.4), (21.7, 13.3)]
     for x, y in spots:
         add("pot", x, y, BASE + 1.3)
         add("bush", x, y, BASE + 3.5, 0, x * 40, 0)
