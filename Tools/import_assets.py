@@ -1,6 +1,6 @@
 """모델, 텍스처, 재질, 소리, 그림을 언리얼로 가져옴. 에디터를 끈 상태에서 실행
 
-UnrealEditor-Cmd.exe Minidelier.uproject -run=pythonscript -script="Tools/import_assets.py"
+UnrealEditor-Cmd.exe Minidelier.uproject -run=pythonscript -AllowCommandletRendering -script="Tools/import_assets.py"
 원본을 고쳤으면 다시 실행. 같은 이름은 새 내용으로 바꿈
 """
 import glob
@@ -197,7 +197,7 @@ def meshes(solid, glass, water):
     for _, folder, name in jobs:
         mesh = unreal.load_asset(f"{folder}/{name}")
         for index, slot in enumerate(mesh.static_materials):
-            label = str(slot.imported_material_slot_name)
+            label = str(slot.material_slot_name)
             if name == "SM_water_cliff":
                 mesh.set_material(index, water)
                 continue

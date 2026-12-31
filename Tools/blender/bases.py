@@ -10,14 +10,17 @@ def disc(s, radius, material, top=0.6, sides=96, edge=0.6):
 
 
 def slab(s, points, low, high, side, top):
-    """위에서 본 모양대로 세운 기둥꼴. 점은 반시계 방향"""
+    """위에서 본 모양대로 세운 기둥꼴. 점의 방향은 상관없음"""
     n = len(points)
+    # y를 뒤집어 놓으므로 그 상태에서 반시계 방향으로 맞춤
+    if sum(points[i - 1][0] * -points[i][1] + points[i][0] * points[i - 1][1] for i in range(n)) < 0:
+        points = points[::-1]
     down = [s.bm.verts.new((x, -y, low)) for x, y in points]
     up = [s.bm.verts.new((x, -y, high)) for x, y in points]
     for i in range(n):
         k = (i + 1) % n
-        s.bm.faces.new((down[k], down[i], up[i], up[k]))
-    s.bm.faces.new(up[::-1])
+        s.bm.faces.new((down[i], down[k], up[k], up[i]))
+    s.bm.faces.new(up)
     s._finish(down + up, side, False)
     s.paint(top, lambda m: abs(m.z - high) < 0.01)
 

@@ -109,7 +109,7 @@ def magnet():
         rows.append(ring)
     for p, q in zip(rows, rows[1:]):
         for k in range(4):
-            s.bm.faces.new((p[k], p[(k + 1) % 4], q[(k + 1) % 4], q[k]))
+            s.bm.faces.new((q[k], q[(k + 1) % 4], p[(k + 1) % 4], p[k]))
     s._finish([v for ring in rows for v in ring], "Clay_red")
     for side in (-1, 1):
         s.box((4.4, 2.4, 2.0), (2.1, side * 3.6, 1.3), "Clay_red", 0.2, 2)

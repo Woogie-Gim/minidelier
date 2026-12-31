@@ -165,6 +165,12 @@ class Shape:
         bmesh.ops.recalc_face_normals(part, faces=part.faces)
         return self._merge(part, material, at)
 
+    def _face_outward(self):
+        """안쪽을 보는 닫힌 덩어리를 뒤집음. 게임은 한쪽 면만 그림"""
+        for island in islands(self.bm):
+            if is_closed(island) and volume(island) < 0:
+                bmesh.ops.reverse_faces(self.bm, faces=island)
+
     def build(self, name, size):
         """크기를 정확히 맞추고 메시로 만듦"""
         low = Vector(min(v.co[i] for v in self.bm.verts) for i in range(3))
@@ -172,6 +178,7 @@ class Shape:
         for v in self.bm.verts:
             v.co = Vector((v.co[i] - (low[i] + high[i]) / 2) * size[i] / (high[i] - low[i]) for i in range(3))
         bmesh.ops.triangulate(self.bm, faces=self.bm.faces)
+        self._face_outward()
         self.bm.normal_update()
 
         # 면이 향한 쪽에서 비춘 UV. 8cm마다 반복하고 결은 긴 방향
@@ -200,6 +207,42 @@ class Shape:
         bpy.data.meshes.remove(mesh)
         final.name = name
         return final
+
+
+def islands(bm):
+    """이어진 면끼리 묶음"""
+    bm.faces.index_update()
+    seen, found = set(), []
+    for first in bm.faces:
+        if first.index in seen:
+            continue
+        seen.add(first.index)
+        stack, island = [first], []
+        while stack:
+            face = stack.pop()
+            island.append(face)
+            for edge in face.edges:
+                for other in edge.link_faces:
+                    if other.index not in seen:
+                        seen.add(other.index)
+                        stack.append(other)
+        found.append(island)
+    return found
+
+
+def is_closed(island):
+    return all(len(edge.link_faces) == 2 for face in island for edge in face.edges)
+
+
+def volume(island):
+    """가운데에서 잰 부피. 음수면 면이 안쪽을 봄"""
+    points = [v.co for face in island for v in face.verts]
+    middle = sum(points, Vector()) / len(points)
+    total = 0.0
+    for face in island:
+        v = [x.co - middle for x in face.verts]
+        total += sum(v[0].dot(v[i].cross(v[i + 1])) for i in range(1, len(v) - 1)) / 6
+    return total
 
 
 def brick(size, seed):
