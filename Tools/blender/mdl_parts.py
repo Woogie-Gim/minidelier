@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 TEXTURES = ROOT / "SourceAssets" / "Textures"
 PALETTE = json.loads((ROOT / "Tools" / "palette24.json").read_text(encoding="utf-8"))
 TILE = 8.0
+# 점토 화풍. 모든 상자의 모서리를 이만큼 더 굴림
+SOFT = 1.7
 
 
 def linear(code):
@@ -43,7 +45,7 @@ def get_material(name):
     # 부품마다 밝기를 조금씩 다르게
     info = nodes.new("ShaderNodeObjectInfo")
     vary = nodes.new("ShaderNodeMapRange")
-    vary.inputs["To Min"].default_value, vary.inputs["To Max"].default_value = 1.76, 2.2
+    vary.inputs["To Min"].default_value, vary.inputs["To Max"].default_value = 1.92, 2.04
     links.new(info.outputs["Random"], vary.inputs["Value"])
     amount = nodes.new("ShaderNodeMath")
     amount.operation = "MULTIPLY"
@@ -112,6 +114,7 @@ class Shape:
 
     def box(self, size, at=(0, 0, 0), material="Wood_brown", bevel=0.12, segments=2, rot=(0, 0, 0), wobble=0.0, cuts=0):
         """모서리가 둥근 상자. wobble은 면을 흔드는 폭"""
+        bevel = min(bevel * SOFT, 0.34 * min(size))
         part = bmesh.new()
         bmesh.ops.create_cube(part, size=1.0, matrix=Matrix.Diagonal((*size, 1)))
         if cuts:
@@ -245,10 +248,56 @@ def volume(island):
     return total
 
 
-def brick(size, seed):
+def rounded(length, width, corner, steps=2):
+    """모서리가 둥근 네모의 둘레 점. 긴 변 가운데에도 점을 둠"""
+    points = []
+    for quarter, (sx, sy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+        for k in range(steps + 1):
+            a = math.radians(90 * (quarter + k / steps))
+            points.append((sx * (length / 2 - corner) + corner * math.cos(a), sy * (width / 2 - corner) + corner * math.sin(a)))
+        if quarter % 2 == 0:
+            points.append((0.0, sy * width / 2))
+    return points
+
+
+def brick(size, seed, material="Brick_red"):
+    """구운 벽돌. 모서리는 또렷하고 위아래에 움푹한 자리와 구멍이 있음"""
     def make(name):
         s = Shape(seed)
-        s.box(size, material="Brick_red", bevel=0.17, segments=2, wobble=0.045, cuts=2 if size[0] > 4 else 1)
+        long, wide, tall = size
+        half, edge = tall / 2, 0.11
+        frog, deep = min(0.52, wide * 0.21), 0.2
+        # (안으로 들어간 폭, 높이, 모서리 반지름)
+        outline = [(frog + 0.14, half - deep, 0.24), (frog, half - 0.05, 0.32), (frog - 0.07, half, 0.36), (edge, half, 0.12), (0.03, half - 0.04, 0.17), (0.0, half - edge, 0.18)]
+        outline += [(i, -z, c) for i, z, c in reversed(outline)]
+        part = bmesh.new()
+        shift = Vector((seed * 3.1, seed * 1.7, seed))
+        rings = []
+        for inset, z, corner in outline:
+            ring = []
+            for x, y in rounded(long - 2 * inset, wide - 2 * inset, corner):
+                v = Vector((x, y, z))
+                # 손으로 찍어 낸 듯 면만 살짝 어긋남
+                v += 0.07 * Vector((noise.noise(v * 0.7 + shift), noise.noise(v * 0.7 + shift + Vector((9, 0, 0))), 0.4 * noise.noise(v * 0.7 + shift + Vector((0, 9, 0)))))
+                ring.append(part.verts.new(v))
+            rings.append(ring)
+        n = len(rings[0])
+        for a, b in zip(rings, rings[1:]):
+            for i in range(n):
+                part.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+        part.faces.new(rings[0])
+        part.faces.new(rings[-1])
+        bmesh.ops.recalc_face_normals(part, faces=part.faces)
+        s._merge(part, material)
+        # 움푹한 자리의 구멍. 짙은 점토를 눌러 넣은 모양
+        spots = (-1.15, 0.0, 1.15) if long > 4 else (-0.5, 0.5)
+        for side in (-1, 1):
+            z = side * (half - deep + 0.03)
+            for x in spots:
+                hole = bmesh.new()
+                ring = [hole.verts.new((x + 0.32 * math.cos(math.tau * i / 10), side * 0.32 * math.sin(math.tau * i / 10), z)) for i in range(10)]
+                hole.faces.new(ring)
+                s._merge(hole, "Brick_umber")
         return s.build(name, size)
     return make
 
@@ -256,7 +305,7 @@ def brick(size, seed):
 def plaster(size, seed):
     def make(name):
         s = Shape(seed)
-        s.box(size, material="Clay_cream", bevel=0.24, segments=3, wobble=0.04, cuts=1)
+        s.box(size, material="Clay_cream", bevel=0.2, segments=3, wobble=0.03, cuts=1)
         return s.build(name, size)
     return make
 
@@ -264,7 +313,7 @@ def plaster(size, seed):
 def timber(size, seed):
     def make(name):
         s = Shape(seed)
-        s.box(size, material="Wood_brown", bevel=0.13, segments=2, wobble=0.05, cuts=3)
+        s.box(size, material="Wood_brown", bevel=0.15, segments=2, wobble=0.03, cuts=1)
         return s.build(name, size)
     return make
 
@@ -363,7 +412,7 @@ def shutter(name):
 def paver(size, seed):
     def make(name):
         s = Shape(seed)
-        s.box(size, material="Stone_stone", bevel=0.28, segments=3, wobble=0.09, cuts=1)
+        s.box(size, material="Stone_stone", bevel=0.2, segments=3, wobble=0.06, cuts=1)
         return s.build(name, size)
     return make
 
@@ -438,17 +487,24 @@ def pot(name):
     return s.build(name, size)
 
 
+def lumps(seed, count, height=0.24):
+    """둥근 잎 뭉치가 부푼 모양"""
+    tops = []
+    for i in range(count):
+        z = 1 - 2 * (i + 0.5) / count
+        a = i * 2.399963 + seed
+        tops.append(Vector((math.sqrt(1 - z * z) * math.cos(a), math.sqrt(1 - z * z) * math.sin(a), z)))
+
+    def shape(d):
+        near = max(d.normalized().dot(t) for t in tops)
+        return d * (1 - height + height * max(0.0, (near - 0.62) / 0.38) ** 0.6)
+    return shape
+
+
 def bush(name):
     size = (3.0, 3.0, 2.8)
     s = Shape(17)
-    rng = random.Random(17)
-    for i in range(9):
-        a = i * 2.4
-        r = 0.0 if i == 0 else 0.72 + 0.1 * (i % 3)
-        z = 0.55 if i == 0 else 0.45 * math.sin(i * 1.9)
-        part = bmesh.new()
-        bmesh.ops.create_icosphere(part, subdivisions=1, radius=rng.uniform(0.66, 0.84))
-        s._merge(part, "Plant_green", (r * math.cos(a), r * math.sin(a), z))
+    s.pillow((2.9, 2.9, 2.7), "Plant_green", 2.0, 14, 10, shape=lumps(17, 11, 0.36))
     for i in range(7):
         a = i * 2.05 + 0.4
         up = 0.95 - 0.13 * i

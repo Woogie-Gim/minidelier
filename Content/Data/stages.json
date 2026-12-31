@@ -1,4 +1,14 @@
 {
+ "look": {
+  "saturation": 1.0,
+  "standLux": 4.2,
+  "standColor": [1.0, 0.92, 0.82],
+  "standSoftness": 0.05,
+  "skyIntensity": 1.4,
+  "skyColor": [1.0, 0.94, 0.86],
+  "eveningStand": 0.55,
+  "eveningSky": 0.7
+ },
  "stages": [
   {
    "id": "brick_well",

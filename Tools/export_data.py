@@ -22,7 +22,7 @@ FLAT = [0, 0, 90]
 LYING = [90, 0, 0]
 UP = [0, 0, 0]
 PARTS = {
-    "brick": ("벽돌", UP, "brick"), "brick_red": ("빨간 벽돌", UP, "brick"), "brick_m": ("긴 벽돌", UP, "brick"), "brick_s": ("짧은 벽돌", UP, "brick"),
+    "brick": ("황토 벽돌", UP, "brick"), "brick_red": ("빨간 벽돌", UP, "brick"), "brick_m": ("긴 벽돌", UP, "brick"), "brick_s": ("짧은 벽돌", UP, "brick"),
     "tower_white": ("하얀 탑돌", UP, "brick"), "tower_red": ("빨간 탑돌", UP, "brick"),
     "cube": ("네모 돌", UP, "stone"), "cube_white": ("하얀 네모 돌", UP, "stone"), "rock": ("바위", UP, "stone"), "disc": ("둥근 디딤돌", UP, "stone"),
     "paver_m": ("큰 바닥돌", UP, "stone"), "paver_s": ("작은 바닥돌", UP, "stone"),
@@ -39,7 +39,7 @@ PARTS = {
     "lamp": ("등불", UP, "metal"), "buoy": ("구명 튜브", UP, "soft"),
     "barrel": ("나무통", UP, "wood"), "barrel_brown": ("갈색 나무통", UP, "wood"), "crate": ("나무 상자", UP, "wood"), "sack": ("자루", UP, "soft"),
     "jar": ("장독", UP, "clay"), "jar_lid": ("장독 뚜껑", UP, "clay"), "pot": ("화분", UP, "clay"), "disc_yellow": ("짚단", UP, "soft"),
-    "cone": ("올리브 나무", UP, "soft"), "cone_green": ("초록 나무", UP, "soft"), "cone_orange": ("단풍 나무", UP, "soft"),
+    "cone": ("둥근 나무", UP, "soft"), "cone_green": ("초록 나무", UP, "soft"), "cone_orange": ("단풍 나무", UP, "soft"),
     "bush": ("꽃덤불", UP, "soft"), "ball_green": ("연두 덤불", UP, "soft"), "flower_lilac": ("라일락", UP, "soft"), "fern": ("고사리", UP, "soft"),
     "ball": ("유리 구슬등", UP, "glass"), "ball_red": ("빨간 열매", UP, "soft"), "persimmon": ("감", UP, "soft"),
     "loaf": ("긴 빵", UP, "soft"), "bun": ("둥근 빵", UP, "soft"),
@@ -110,6 +110,13 @@ EARLY = {
 }
 
 
+# 점토 화풍의 빛과 색. 모든 스테이지가 함께 씀
+LOOK = {
+    "saturation": 1.0, "standLux": 4.2, "standColor": [1.0, 0.92, 0.82], "standSoftness": 0.05,
+    "skyIntensity": 1.4, "skyColor": [1.0, 0.94, 0.86], "eveningStand": 0.55, "eveningSky": 0.7,
+}
+
+
 def compact(data):
     """숫자 배열은 한 줄로"""
     text = json.dumps(data, ensure_ascii=False, indent=1)
@@ -156,7 +163,7 @@ def main():
         homes[house_id] = home
         print(number, house_id, len(kinds), count, place)
     print("부품 합계", total)
-    write("stages.json", compact({"stages": stages}))
+    write("stages.json", compact({"look": LOOK, "stages": stages}))
     write("houses.json", compact({"houses": homes}))
 
     # 부품과 스테이지와 규칙 문구만 새로 쓰고 나머지는 그대로 둠

@@ -1,4 +1,4 @@
-"""재질 8종의 바탕 그림 생성. 결과는 SourceAssets/Textures
+"""깨끗한 점토 화풍의 재질 8종 바탕 그림 생성. 결과는 SourceAssets/Textures
 
 T_이름_M: R 색 밝기 배율(0.5가 1배), G 거칠기, B 높이
 T_이름_N: 노멀(DirectX 방식, 언리얼 기준)
@@ -47,50 +47,26 @@ def save(name, tint, rough, height, strength):
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
 
-    # 나무: 가로 결과 나이테
-    grain = noise(1, 12, 300, 0.7, 14)
-    rings = np.sin(TAU * (7 * Y) + 1.5 * noise(2, 1, 6, 1.5, 4))
-    pores = soft(noise(3, 60, 400, 0.2, 22), 1.5, 0.8)
-    save("Wood", 1 + 0.07 * grain + 0.09 * rings - 0.22 * pores, 0.58 + 0.04 * grain + 0.1 * pores, 0.5 * grain + 0.4 * rings - 2 * pores, 1.1)
+    def clay(name, seed, rough, press, tint=0.012):
+        """손으로 누른 완만한 굴곡만 있는 점토. press는 손자국의 깊이"""
+        dents = noise(seed, 2, 9, 1.3)
+        save(name, 1 + tint * dents, rough + 0.02 * dents, press * dents, 0.35)
 
-    # 벽돌: 거친 알갱이와 작은 구멍
-    pits = soft(noise(4, 20, 140, 0.8), 1.7, 0.5)
-    grit = noise(5, 60, 400, 0.4)
-    blotch = noise(6, 1, 9, 1.0)
-    save("Brick", 1 + 0.08 * blotch + 0.05 * grit - 0.28 * pits, 0.86 + 0.04 * grit, 0.35 * grit + 0.5 * blotch - 4 * pits, 1.3)
+    clay("Clay", 107, 0.52, 2.6)
+    clay("Stone", 112, 0.56, 3.4)
+    clay("Plant", 115, 0.62, 3.6, 0.02)
+    clay("Glass", 109, 0.20, 0.8, 0.004)
+    clay("Metal", 110, 0.34, 1.0)
+    clay("Cloth", 114, 0.70, 2.4)
 
-    # 점토: 손으로 빚은 완만한 굴곡
-    dents = noise(7, 2, 14, 1.2)
-    fine = noise(8, 80, 380, 0.4)
-    save("Clay", 1 + 0.04 * dents + 0.025 * fine, 0.66 + 0.05 * dents + 0.02 * fine, 2.2 * dents + 0.2 * fine, 1.0)
+    # 벽돌: 광택이 없는 구운 흙. 비누처럼 보이지 않게 고운 결을 조금 남김
+    dents, grain = noise(104, 2, 9, 1.3), noise(105, 24, 90, 0.8)
+    save("Brick", 1 + 0.02 * dents + 0.012 * grain, 0.84 + 0.02 * grain, 3.0 * dents + 0.35 * grain, 0.4)
 
-    # 유리: 아주 약한 일렁임
-    wave = noise(9, 1, 6, 1.5)
-    save("Glass", 1 + 0.02 * wave, 0.08 + 0.02 * wave, 3 * wave, 1.0)
-
-    # 금속: 가로로 닦은 자국
-    brush = noise(10, 30, 420, 0.4, 40)
-    wear = noise(11, 1, 12, 1.0)
-    save("Metal", 1 + 0.06 * brush + 0.05 * wear, 0.36 + 0.06 * wear + 0.04 * brush, 0.35 * brush + 0.6 * wear, 0.8)
-
-    # 돌: 반점과 거친 면
-    speck = noise(12, 90, 400, 0.2)
-    rock = noise(13, 3, 60, 1.1)
-    save("Stone", 1 + 0.07 * rock + 0.09 * soft(speck, 1.2, 1.0) - 0.12 * soft(-speck, 1.2, 1.0), 0.82 + 0.03 * rock, 2.6 * rock + 0.3 * speck, 1.1)
-
-    # 천: 교차하는 실
-    k = 56
-    warp = np.abs(np.sin(TAU * k / 2 * X))
-    weft = np.abs(np.sin(TAU * k / 2 * Y))
-    over = (np.floor(X * k) + np.floor(Y * k)) % 2
-    weave = np.where(over > 0, warp * (0.6 + 0.4 * weft), weft * (0.6 + 0.4 * warp))
-    slub = noise(14, 3, 60, 0.8)
-    save("Cloth", 0.82 + 0.26 * weave + 0.03 * slub, 0.93 - 0.04 * weave, 4 * weave + 0.4 * slub, 1.0)
-
-    # 식물: 얼룩과 잔결
-    leaf = noise(15, 6, 50, 0.9)
-    vein = noise(16, 50, 300, 0.5)
-    save("Plant", 1 + 0.12 * leaf + 0.05 * vein, 0.72 + 0.05 * leaf, 3.5 * leaf + 0.5 * vein, 1.2)
+    # 나무: 조각칼로 판 듯한 굵은 결 몇 줄만
+    sway = noise(101, 1, 5, 1.5, 4)
+    groove = soft(np.sin(TAU * 9 * Y + 0.9 * sway), 0.72, 0.28)
+    save("Wood", 1.01 - 0.05 * groove + 0.01 * sway, 0.54 + 0.03 * groove, -2.4 * groove + 0.5 * sway, 0.7)
 
 
 if __name__ == "__main__":

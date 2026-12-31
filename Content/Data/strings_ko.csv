@@ -1,5 +1,5 @@
 Key,Text
-part.brick,벽돌
+part.brick,황토 벽돌
 part.brick_red,빨간 벽돌
 part.brick_m,긴 벽돌
 part.brick_s,짧은 벽돌
@@ -47,7 +47,7 @@ part.jar,장독
 part.jar_lid,장독 뚜껑
 part.pot,화분
 part.disc_yellow,짚단
-part.cone,올리브 나무
+part.cone,둥근 나무
 part.cone_green,초록 나무
 part.cone_orange,단풍 나무
 part.bush,꽃덤불

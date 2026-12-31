@@ -8,7 +8,7 @@ import random
 import bmesh
 from mathutils import Matrix, Vector, noise
 
-from mdl_parts import BAKERY, Shape
+from mdl_parts import BAKERY, Shape, brick, lumps
 
 TAU = math.tau
 
@@ -41,34 +41,32 @@ def rod(shape, length, radius, material, at=(0, 0, 0), sides=10, bevel=0.1, end=
         shape.paint(end, lambda c: abs(c.x - at[0]) > length / 2 - 0.02)
 
 
-def stone_box(material, size, seed, bevel=0.22, wobble=0.07):
+def stone_box(material, size, seed, bevel=0.32, wobble=0.035):
     def make(name):
         s = Shape(seed)
-        s.box(size, material=material, bevel=bevel, segments=2, wobble=wobble, cuts=1)
+        s.box(size, material=material, bevel=bevel, segments=4, wobble=wobble)
         return s.build(name, size)
     return make
 
 
 def plank(material, seed):
     def make(name):
-        size = (8.0, 2.0, 0.7)
         s = Shape(seed)
-        s.box(size, material=material, bevel=0.12, segments=2, wobble=0.04, cuts=3)
-        # 양 끝의 못
-        for x in (-3.4, 3.4):
-            for y in (-0.5, 0.5):
-                s.lathe([(0.17, 0.0), (0.15, 0.36), (0, 0.4)], "Metal_slate", 6, (x, y, 0))
-        return s.build(name, size)
+        s.box((8.0, 2.0, 0.62), material=material, bevel=0.13, segments=3, wobble=0.03, cuts=1)
+        # 양 끝에 둥근 못 하나씩
+        for x in (-3.3, 3.3):
+            s.lathe([(0.3, 0.2), (0.28, 0.33), (0.17, 0.42), (0, 0.45)], "Metal_gold", 10, (x, 0, 0))
+        return s.build(name, (8.0, 2.0, 0.7))
     return make
 
 
 def log(material, end, seed):
     def make(name, size):
         s = Shape(seed)
-        rod(s, 8.0, 0.8, material, sides=12, end=end)
+        rod(s, 8.0, 0.8, material, sides=16, bevel=0.2, end=end)
         for v in s.bm.verts:
             if abs(v.co.x) < 3.9:
-                n = 1 + 0.05 * noise.noise(Vector((v.co.x * 0.4, v.co.y * 2, v.co.z * 2 + seed)))
+                n = 1 + 0.03 * noise.noise(Vector((v.co.x * 0.4, v.co.y * 2, v.co.z * 2 + seed)))
                 v.co.y *= n
                 v.co.z *= n
         return s.build(name, size)
@@ -77,94 +75,78 @@ def log(material, end, seed):
 
 def stick(name, size):
     s = Shape(21)
-    rod(s, 8.0, 0.55, "Wood_brown", sides=10, end="Wood_tan")
+    rod(s, 8.0, 0.55, "Wood_brown", sides=14, bevel=0.16, end="Wood_gold")
     return s.build(name, size)
 
 
 def stone_disc(name):
     size = (5.0, 5.0, 0.9)
     s = Shape(22)
-    s.lathe([(0, 0), (2.35, 0), (2.5, 0.16), (2.5, 0.7), (2.3, 0.9), (0.9, 0.86), (0.66, 0.74), (0, 0.72)], "Stone_stone", 22)
+    s.lathe([(0, 0), (2.2, 0), (2.42, 0.1), (2.5, 0.36), (2.44, 0.62), (2.26, 0.8), (1.9, 0.88), (0, 0.9)], "Stone_stone", 28)
     for v in s.bm.verts:
         r = math.hypot(v.co.x, v.co.y)
         if r > 1.5:
-            k = 1 + 0.03 * math.sin(math.atan2(v.co.y, v.co.x) * 5 + 1)
+            a = math.atan2(v.co.y, v.co.x)
+            k = 1 + 0.035 * math.sin(a * 3 + 1) + 0.015 * math.sin(a * 5)
             v.co.x *= k
             v.co.y *= k
     return s.build(name, size)
 
 
 def hay_disc(name):
-    size = (5.0, 5.0, 0.9)
+    """끈으로 묶은 둥근 짚단. 결이 고르지 않아야 금화처럼 보이지 않음"""
     s = Shape(23)
-    s.lathe([(0, 0), (2.4, 0), (2.5, 0.2), (2.42, 0.45), (2.5, 0.7), (2.3, 0.9), (1.75, 0.8), (1.5, 0.9), (0.95, 0.8), (0.7, 0.9), (0, 0.8)], "Plant_yellow", 24)
-    return s.build(name, size)
+    s.lathe([(0, 0), (2.0, 0), (2.34, 0.12), (2.46, 0.45), (2.34, 0.76), (2.0, 0.86), (1.6, 0.76), (1.2, 0.86), (0.7, 0.78), (0, 0.84)], "Plant_yellow", 26)
+    for v in s.bm.verts:
+        a = math.atan2(v.co.y, v.co.x)
+        k = 1 + 0.05 * noise.noise(Vector((2.2 * math.cos(a), 2.2 * math.sin(a), v.co.z * 2.5)))
+        v.co.x *= k
+        v.co.y *= k
+    for turn in (25, 115):
+        s.box((4.96, 0.42, 0.9), (0, 0, 0.45), "Cloth_brown", 0.1, 1, rot=(0, 0, turn))
+    return s.build(name, (5.0, 5.0, 0.9))
 
 
 def barrel(material, hoop, seed):
     def make(name):
-        size = (2.4, 2.4, 3.0)
         s = Shape(seed)
-        s.lathe([(0, 0.14), (0.86, 0.14), (0.9, 0), (0.98, 0), (1.12, 0.75), (1.17, 1.5), (1.12, 2.25), (0.98, 3.0), (0.9, 3.0), (0.86, 2.82), (0, 2.82)], material, 12)
-        for z, r in ((0.55, 1.12), (2.45, 1.12)):
-            s.lathe([(r - 0.06, z - 0.18), (r + 0.06, z - 0.16), (r + 0.06, z + 0.16), (r - 0.06, z + 0.18)], hoop, 12)
-        return s.build(name, size)
+        s.lathe([(0, 0), (0.86, 0), (0.98, 0.1), (1.12, 0.8), (1.16, 1.5), (1.12, 2.2), (0.98, 2.9), (0.86, 3.0), (0.74, 2.86), (0, 2.86)], material, 14)
+        for z in (0.62, 2.38):
+            s.lathe([(1.02, z - 0.24), (1.19, z - 0.16), (1.19, z + 0.16), (1.02, z + 0.24)], hoop, 14)
+        return s.build(name, (2.4, 2.4, 3.0))
     return make
 
 
-def conifer(material, seed):
+def tree(material, seed):
+    """둥글게 부푼 세 층. 층마다 완만한 물결"""
     def make(name):
-        size = (4.2, 4.2, 5.0)
         s = Shape(seed)
-        # 층마다 끝이 물결치는 잎
-        for i, (r, low, high) in enumerate(((2.1, 0.0, 2.3), (1.65, 1.5, 3.7), (1.15, 2.9, 5.0))):
-            part = bmesh.new()
-            sides = 16
-            tip = part.verts.new((0, 0, high))
-            mid = [part.verts.new((r * 0.52 * math.cos(TAU * k / sides), r * 0.52 * math.sin(TAU * k / sides), low + (high - low) * 0.5)) for k in range(sides)]
-            rim = []
-            for k in range(sides):
-                w = r * (1.0 if k % 2 else 0.84)
-                rim.append(part.verts.new((w * math.cos(TAU * k / sides), w * math.sin(TAU * k / sides), low + (0.0 if k % 2 else 0.22))))
-            under = part.verts.new((0, 0, low + 0.35))
-            for k in range(sides):
-                n = (k + 1) % sides
-                part.faces.new((tip, mid[k], mid[n]))
-                part.faces.new((mid[k], rim[k], rim[n], mid[n]))
-                part.faces.new((under, rim[n], rim[k]))
-            bmesh.ops.recalc_face_normals(part, faces=part.faces)
-            bmesh.ops.rotate(part, verts=part.verts, matrix=Matrix.Rotation(i * 0.35, 3, "Z"))
-            s._merge(part, material)
-        # 부드럽게 이으면 잎 끝이 검게 보여 면을 각지게 둠
-        for face in s.bm.faces:
-            face.smooth = False
-        return s.build(name, size)
+        s.lathe([
+            (0, 0), (1.6, 0), (2.0, 0.22), (2.1, 0.62), (1.85, 1.16), (1.3, 1.72),
+            (1.6, 1.9), (1.66, 2.2), (1.4, 2.72), (0.92, 3.2),
+            (1.14, 3.36), (1.12, 3.66), (0.82, 4.3), (0.4, 4.86), (0, 5.0),
+        ], material, 28)
+        for v in s.bm.verts:
+            k = 1 + 0.055 * math.sin(math.atan2(v.co.y, v.co.x) * 7 + math.floor(v.co.z / 1.75) * 1.6)
+            v.co.x *= k
+            v.co.y *= k
+        return s.build(name, (4.2, 4.2, 5.0))
     return make
 
 
-def glass_ball(name):
-    size = (3.0, 3.0, 3.0)
+def lamp_ball(name):
+    """노란 구슬등"""
     s = Shape(26)
-    s.pillow((3.0, 3.0, 2.9), "Glass_sky", 2.0, 16, 10)
-    # 위아래의 놋쇠 마개
-    for side in (-1, 1):
-        s.lathe([(0, 1.62), (0.42, 1.6), (0.6, 1.42), (0.62, 1.2)] if side > 0 else [(0.62, -1.2), (0.6, -1.42), (0.42, -1.6), (0, -1.62)], "Metal_gold", 10)
-    return s.build(name, size)
+    s.pillow((3.0, 3.0, 2.9), "Glass_yellow", 2.0, 16, 11)
+    s.lathe([(0.74, 1.2), (0.72, 1.4), (0.5, 1.56), (0, 1.62)], "Clay_brown", 12)
+    return s.build(name, (3.0, 3.0, 3.0))
 
 
 def leaf_ball(material, seed):
     def make(name):
-        size = (3.0, 3.0, 3.0)
         s = Shape(seed)
-        rng = random.Random(seed)
-        for i in range(15):
-            up = 1 - 2 * (i + 0.5) / 15
-            a = i * 2.399963
-            flat = math.sqrt(1 - up * up)
-            part = bmesh.new()
-            bmesh.ops.create_icosphere(part, subdivisions=1, radius=rng.uniform(0.6, 0.76))
-            s._merge(part, material, (0.86 * flat * math.cos(a), 0.86 * flat * math.sin(a), 0.86 * up))
-        return s.build(name, size)
+        s.pillow((3.0, 3.0, 3.0), material, 2.0, 16, 13, shape=lumps(seed, 12, 0.4))
+        return s.build(name, (3.0, 3.0, 3.0))
     return make
 
 
@@ -260,7 +242,7 @@ def persimmon(name):
     s = Shape(37)
     s.lathe([(0, 0.08), (0.6, 0.0), (1.2, 0.28), (1.5, 0.95), (1.42, 1.55), (1.0, 1.98), (0.3, 2.06), (0, 2.0)], "Clay_orange", 16)
     for i in range(4):
-        s.box((1.0, 0.62, 0.12), (0.5 * math.cos(TAU * i / 4), 0.5 * math.sin(TAU * i / 4), 2.1), "Plant_olive", 0.05, 1, rot=(0, 8, 90 * i))
+        s.box((1.0, 0.62, 0.12), (0.5 * math.cos(TAU * i / 4), 0.5 * math.sin(TAU * i / 4), 2.1), "Plant_green", 0.05, 1, rot=(0, 8, 90 * i))
     s.lathe([(0.16, 2.0), (0.14, 2.4), (0, 2.42)], "Wood_brown", 6)
     return s.build(name, size)
 
@@ -306,7 +288,7 @@ def rock(name):
     s = Shape(43)
 
     def shape(d):
-        n = noise.noise(d * 1.3 + Vector((3, 1, 7))) * 0.34 + noise.noise(d * 3.1) * 0.1
+        n = noise.noise(d * 1.3 + Vector((3, 1, 7))) * 0.3
         d = d * (1 + n)
         # 평평하게 깨진 면
         for normal in ((0.3, 0.5, 0.8), (-0.8, 0.2, 0.5), (0.7, -0.6, 0.3), (-0.2, -0.8, 0.5)):
@@ -317,7 +299,7 @@ def rock(name):
         d.z = max(d.z, -0.62)
         return d
 
-    s.pillow(size, "Stone_slate", 2.7, 16, 12, shape=shape)
+    s.pillow(size, "Stone_stone", 2.7, 16, 12, shape=shape)
     return s.build(name, size)
 
 
@@ -451,23 +433,23 @@ def fern(name):
 
 # 부품: (크기, 만드는 함수)
 PARTS = {
-    "brick": ((5.0, 2.6, 1.8), stone_box("Brick_stone", (5.0, 2.6, 1.8), 60, 0.18, 0.045)),
+    "brick": ((5.0, 2.6, 1.8), brick((5.0, 2.6, 1.8), 60, "Brick_gold")),
     "cube": ((3.0, 3.0, 3.0), stone_box("Stone_slate", (3.0, 3.0, 3.0), 61)),
     "plank": ((8.0, 2.0, 0.7), plank("Wood_tan", 62)),
     "stick": ((1.1, 1.1, 8.0), turned((1.1, 1.1, 8.0), stick)),
     "disc": ((5.0, 5.0, 0.9), stone_disc),
-    "barrel": ((2.4, 2.4, 3.0), barrel("Wood_tan", "Metal_slate", 24)),
-    "cone": ((4.2, 4.2, 5.0), conifer("Plant_olive", 25)),
-    "ball": ((3.0, 3.0, 3.0), glass_ball),
-    "brick_red": ((5.0, 2.6, 1.8), stone_box("Brick_red", (5.0, 2.6, 1.8), 63, 0.18, 0.045)),
-    "log_brown": ((1.6, 1.6, 8.0), log("Wood_brown", "Wood_tan", 64)),
-    "log_cream": ((1.6, 1.6, 8.0), log("Wood_cream", "Wood_tan", 65)),
+    "barrel": ((2.4, 2.4, 3.0), barrel("Clay_gold", "Clay_brown", 24)),
+    "cone": ((4.2, 4.2, 5.0), tree("Plant_green", 25)),
+    "ball": ((3.0, 3.0, 3.0), lamp_ball),
+    "brick_red": ((5.0, 2.6, 1.8), brick((5.0, 2.6, 1.8), 63)),
+    "log_brown": ((1.6, 1.6, 8.0), log("Wood_brown", "Wood_gold", 64)),
+    "log_cream": ((1.6, 1.6, 8.0), log("Wood_cream", "Wood_gold", 65)),
     "plank_red": ((8.0, 2.0, 0.7), plank("Wood_red", 66)),
     "plank_blue": ((8.0, 2.0, 0.7), plank("Wood_blue", 67)),
     "disc_yellow": ((5.0, 5.0, 0.9), hay_disc),
-    "barrel_brown": ((2.4, 2.4, 3.0), barrel("Wood_brown", "Metal_gold", 68)),
-    "cone_green": ((4.2, 4.2, 5.0), conifer("Plant_green", 69)),
-    "cone_orange": ((4.2, 4.2, 5.0), conifer("Plant_orange", 70)),
+    "barrel_brown": ((2.4, 2.4, 3.0), barrel("Clay_brown", "Metal_gold", 68)),
+    "cone_green": ((4.2, 4.2, 5.0), tree("Plant_green", 69)),
+    "cone_orange": ((4.2, 4.2, 5.0), tree("Plant_orange", 70)),
     "ball_red": ((3.0, 3.0, 3.0), fruit),
     "ball_green": ((3.0, 3.0, 3.0), leaf_ball("Plant_leaf", 27)),
     "cube_white": ((3.0, 3.0, 3.0), stone_box("Stone_white", (3.0, 3.0, 3.0), 71)),

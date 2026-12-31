@@ -6,7 +6,7 @@ import mdl_parts as mp
 
 
 def disc(s, radius, material, top=0.6, sides=96, edge=0.6):
-    s.lathe([(0, 0), (radius, 0), (radius + edge, 0.2), (radius + edge, top - 0.15), (radius + edge * 0.4, top), (0, top)], material, sides)
+    s.lathe([(0, 0), (radius, 0), (radius + edge, 0.12), (radius + edge, top - 0.24), (radius + edge * 0.7, top - 0.06), (radius + edge * 0.2, top), (0, top)], material, sides)
 
 
 def slab(s, points, low, high, side, top):
@@ -96,23 +96,23 @@ def make(house, radius, yaw=0.0, with_water=True):
     s = mp.Shape(41)
     if house == "hanok":
         # 풀밭 둘레 안에 다진 흙마당
-        disc(s, radius, "Plant_olive")
+        disc(s, radius, "Plant_leaf")
         s.lathe([(0, 0.63), (31.6, 0.63), (32.2, 0.5)], "Stone_cream", 96)
     elif house == "lighthouse":
         # 바다 위의 풀섬. 물가는 모래
         disc(s, radius, "Glass_teal")
         s.lathe([(0, 0.62), (32.2, 0.62), (33.4, 0.5)], "Stone_cream", 96)
-        s.lathe([(0, 0.66), (27.6, 0.66), (28.2, 0.55)], "Plant_olive", 96)
+        s.lathe([(0, 0.66), (27.6, 0.66), (28.2, 0.55)], "Plant_leaf", 96)
     elif house == "cliff":
         # 두 단으로 된 절벽 속과 폭포. 겉은 부품인 바위로 덮임
-        disc(s, radius, "Plant_olive")
+        disc(s, radius, "Plant_leaf")
         c = cliff_layout
-        slab(s, c.MIDDLE, 0.3, 0.6 + c.MID, "Stone_slate", "Plant_olive")
-        slab(s, c.SUMMIT, 0.3, 0.6 + c.TOP, "Stone_slate", "Plant_olive")
+        slab(s, c.MIDDLE, 0.3, 0.6 + c.MID, "Stone_stone", "Plant_leaf")
+        slab(s, c.SUMMIT, 0.3, 0.6 + c.TOP, "Stone_stone", "Plant_leaf")
         slab(s, c.POOL, 0.3, 0.72, "Glass_teal", "Glass_teal")
         slab(s, c.STREAM, 0.6 + c.TOP - 0.2, 0.6 + c.TOP + 0.12, "Glass_teal", "Glass_teal")
         if with_water:
             water(s, c)
     else:
-        disc(s, radius, "Plant_olive")
+        disc(s, radius, "Plant_leaf")
     return turned(finish(s, "SM_base_" + house), yaw)

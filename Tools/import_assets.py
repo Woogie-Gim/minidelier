@@ -16,7 +16,8 @@ ASSETS = unreal.EditorAssetLibrary
 TOOLS = unreal.AssetToolsHelpers.get_asset_tools()
 BASES = ["Brick", "Clay", "Cloth", "Glass", "Metal", "Plant", "Stone", "Wood"]
 PALETTE = json.load(open(os.path.join(ROOT, "Tools", "palette24.json"), encoding="utf-8"))
-GLOW = {"Glass_yellow": 5.0, "Glass_sky": 0.9, "Glass_mint": 0.12}
+# 밤에 빛나는 세기. 노란 등은 낮에도 색이 보이게 낮춤
+GLOW = {"Glass_yellow": 1.6, "Glass_sky": 0.9, "Glass_mint": 0.12}
 
 
 def bring(jobs, setup=None):
@@ -104,7 +105,7 @@ class Graph:
             raise RuntimeError(f"연결 실패 {prop}")
 
 
-def surface(path, glass, spread=0.44):
+def surface(path, glass, spread=0.12):
     """모든 부품의 바탕. spread는 부품끼리의 밝기 차이. 값 번호는 MdlVisual::EPrimitiveData와 같음"""
     material = new_material(path)
     if glass:
@@ -159,18 +160,19 @@ def linear(code):
     return [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in values]
 
 
-def instance(name, solid, glass, folder="/Game/Materials/Parts", images="/Game/Materials/Textures/T_", glow=GLOW):
+def instance(name, solid, glass):
+    folder = "/Game/Materials/Parts"
     path = f"{folder}/MI_{name}"
     if not ASSETS.does_asset_exist(path):
         TOOLS.create_asset(f"MI_{name}", folder, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     made = unreal.load_asset(path)
     base, color = name.split("_")
     LIB.set_material_instance_parent(made, glass if name == "Glass_mint" else solid)
-    LIB.set_material_instance_texture_parameter_value(made, "Masks", unreal.load_asset(f"{images}{base}_M"))
-    LIB.set_material_instance_texture_parameter_value(made, "Bumps", unreal.load_asset(f"{images}{base}_N"))
+    LIB.set_material_instance_texture_parameter_value(made, "Masks", unreal.load_asset(f"/Game/Materials/Textures/T_{base}_M"))
+    LIB.set_material_instance_texture_parameter_value(made, "Bumps", unreal.load_asset(f"/Game/Materials/Textures/T_{base}_N"))
     LIB.set_material_instance_vector_parameter_value(made, "Color", unreal.LinearColor(*linear(PALETTE[color]), 1))
     LIB.set_material_instance_scalar_parameter_value(made, "Metallic", 1.0 if base == "Metal" else 0.0)
-    LIB.set_material_instance_scalar_parameter_value(made, "NightGlow", glow.get(name, 0.0))
+    LIB.set_material_instance_scalar_parameter_value(made, "NightGlow", GLOW.get(name, 0.0))
     LIB.update_material_instance(made)
     ASSETS.save_loaded_asset(made)
     return made
