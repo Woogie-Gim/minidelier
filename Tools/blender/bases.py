@@ -23,6 +23,11 @@ def make(house, radius):
         # 풀밭 둘레 안에 다진 흙마당
         disc(s, radius, "Plant_olive")
         s.lathe([(0, 0.63), (31.6, 0.63), (32.2, 0.5)], "Stone_cream", 96)
+    elif house == "lighthouse":
+        # 바다 위의 풀섬. 물가는 모래
+        disc(s, radius, "Glass_teal")
+        s.lathe([(0, 0.62), (32.2, 0.62), (33.4, 0.5)], "Stone_cream", 96)
+        s.lathe([(0, 0.66), (27.6, 0.66), (28.2, 0.55)], "Plant_olive", 96)
     else:
         disc(s, radius, "Plant_olive")
     return finish(s, "SM_base_" + house)

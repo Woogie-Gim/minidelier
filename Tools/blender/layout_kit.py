@@ -1,10 +1,22 @@
 """집 배치 공통 도구. 자리는 언리얼 기준 [x, y, z, pitch, yaw, roll]이고 앞은 -x, 바닥 높이는 BASE"""
 import math
+import re
+from pathlib import Path
 
 import numpy as np
 
 BASE = 0.6
 CELL = 0.8
+
+
+def part_sizes():
+    """부품 정의 파일에 적힌 크기. 블렌더 없이도 쓰려고 글자로 읽음"""
+    here = Path(__file__).resolve().parent
+    text = "".join((here / name).read_text(encoding="utf-8") for name in ("mdl_parts.py", "world_parts.py"))
+    return {m[0]: tuple(map(float, m[1].split(","))) for m in re.findall(r'^    "(\w+)": \(\(([\d., ]+)\),', text, re.M)}
+
+
+SIZES = part_sizes()
 
 
 def polar(degrees, radius):
@@ -32,6 +44,25 @@ class Yard:
         ox, oy, oz, turn = self.origin
         c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
         self.parts.setdefault(kind, []).append([ox + c * x - s * y, oy + s * x + c * y, oz + z, pitch, turn + yaw, roll])
+
+    def room(self, x, y, radius, low=0.0, high=60.0):
+        """세로 low에서 high 사이에서 반지름 radius의 자리가 비었는지. 원점을 옮기지 않은 좌표로만 사용"""
+        for kind, slots in self.parts.items():
+            half = np.array(SIZES[kind]) / 2
+            reach = np.linalg.norm(half)
+            for slot in slots:
+                dx, dy = x - slot[0], y - slot[1]
+                if dx * dx + dy * dy > (reach + radius) ** 2:
+                    continue
+                m = np.abs(axes(*slot[3:])) @ half
+                if slot[2] - m[2] > high - 0.05 or slot[2] + m[2] < low + 0.05:
+                    continue
+                c, s = math.cos(math.radians(slot[4])), math.sin(math.radians(slot[4]))
+                flat = np.abs(axes(slot[3], 0, slot[5])) @ half
+                px, py = max(0.0, abs(c * dx + s * dy) - flat[0]), max(0.0, abs(c * dy - s * dx) - flat[1])
+                if px * px + py * py < radius * radius:
+                    return False
+        return True
 
     def total(self):
         return sum(map(len, self.parts.values()))
