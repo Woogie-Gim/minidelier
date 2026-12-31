@@ -143,11 +143,13 @@ def country_cabin():
         hay += [[x, y, BASE + 0.45 + 0.9 * i, 0, 0, 0] for i in range(count)]
     parts["disc_yellow"] = {"slots": hay}
 
-    # 둘레 나무. 길 쪽은 비움
-    trees = [math.radians(-155.0 + 310.0 / 24 * i) for i in range(25)]
+    # 둘레 나무. 다섯 그루씩 묶고 사이는 잔디로 비움
+    trees = []
+    for center in (-140.0, -76.0, -14.0, 44.0, 112.0):
+        trees += [(28.0, center + 9.4 * i) for i in (-1, 0, 1)] + [(24.4, center + 9.8 * i) for i in (-0.5, 0.5)]
 
     def tree(z):
-        return [[25.4 * math.cos(a), 25.4 * math.sin(a), z, 0, 0, 0] for a in trees]
+        return [[d * math.cos(math.radians(a)), d * math.sin(math.radians(a)), z, 0, 40.0 * i, 0] for i, (d, a) in enumerate(trees)]
 
     parts["barrel_brown"] = {"slots": tree(BASE + 1.5)}
     parts["cone_green"] = {"slots": tree(BASE + 5.5), "supports": [{"on": "barrel_brown", "drop": 0.0}, {"on": None, "drop": 3.0}]}
@@ -172,7 +174,7 @@ def country_cabin():
     white += [[d, -11.4, 8.6, 0, 0, 0] for d in (-1.5, 1.5)]
     white += [[-24.5, sy * 7.0, BASE + 1.5 + 3.0 * i, 0, 0, 0] for sy in (-1, 1) for i in range(4)]
     parts["cube_white"] = {"slots": white}
-    return {"baseRadius": 28.0, "parts": parts}
+    return {"baseRadius": 31.0, "parts": parts}
 
 
 def clean(value):
