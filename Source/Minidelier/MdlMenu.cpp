@@ -411,6 +411,19 @@ TSharedRef<SWidget> SMdlMenu::MakeSettings()
 		AddRow(TEXT("settings.size"), MakeChoice(TEXT("size"),
 			TAttribute<FText>::CreateLambda([this]() { return FText::Format(GetText(TEXT("settings.size_value")), FText::FromString(FString::FromInt(Video.Size.X)), FText::FromString(FString::FromInt(Video.Size.Y))); }),
 			[this](int32 Step) { Video.Size = Sizes[FMath::Clamp(Sizes.IndexOfByKey(Video.Size) + Step, 0, Sizes.Num() - 1)]; }));
+		// 화면 크기와 달리 고르는 즉시 적용하고 저장
+		AddRow(TEXT("settings.fps"), MakeChoice(TEXT("fps"),
+			TAttribute<FText>::CreateLambda([]()
+			{
+				const int32 Limit = FMdlSettings::GetFrameLimit();
+				return Limit > 0 ? FText::Format(GetText(TEXT("settings.fps_value")), FText::AsNumber(Limit)) : GetText(TEXT("settings.fps_none"));
+			}),
+			[](int32 Step)
+			{
+				const TConstArrayView<int32> Limits = FMdlSettings::GetFrameLimits();
+				FMdlSettings::SetFrameLimit(Limits[FMath::Clamp(Limits.Find(FMdlSettings::GetFrameLimit()) + Step, 0, Limits.Num() - 1)]);
+				FMdlSettings::Save();
+			}));
 		Rows->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 4.f, 0.f, 14.f)
 		[
 			MakeButton(TEXT("apply"), GetText(TEXT("settings.apply")), [this](AMdlGameMode&) { FMdlSettings::ApplyVideo(Video); }, 380.f, TAttribute<bool>::CreateLambda([this]() { return Video != FMdlSettings::GetVideo(); }))

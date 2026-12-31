@@ -11,6 +11,9 @@ namespace
 	const TCHAR* Section = TEXT("Minidelier");
 	const TCHAR* FileName = TEXT("MdlSettings");
 
+	constexpr int32 DefaultFrameLimit = 60;
+	constexpr int32 FrameLimits[] = { 30, 60, 0 };
+
 	float ReadFloat(const TCHAR* Key, float Default)
 	{
 		float Value = Default;
@@ -22,6 +25,7 @@ namespace
 float FMdlSettings::Volume = 1.f;
 float FMdlSettings::MusicVolume = 0.6f;
 float FMdlSettings::CameraSpeed = 1.f;
+int32 FMdlSettings::FrameLimit = DefaultFrameLimit;
 bool FMdlSettings::bHelpSeen = false;
 
 void FMdlSettings::Load()
@@ -48,15 +52,32 @@ void FMdlSettings::Load()
 	SetVolume(Read(TEXT("EffectVolume"), ReadFloat(TEXT("Volume"), 1.f)));
 	SetMusicVolume(Read(TEXT("MusicVolume"), 0.6f));
 	SetCameraSpeed(Read(TEXT("CameraSpeed"), 1.f));
+	SetFrameLimit(FMath::RoundToInt32(FMath::Clamp(Read(TEXT("FrameLimit"), DefaultFrameLimit), -1.f, 1000.f)));
 	bHelpSeen = Read(TEXT("HelpSeen"), 0.f) > 0.5f;
 }
 
 void FMdlSettings::Save()
 {
 	// 엔진 설정 파일은 바꿔 쓰는 도중에 없어질 수 있어 저장 칸과 같은 방식으로 따로 적음
-	const FString Text = FString::Printf(TEXT("EffectVolume=%f\nMusicVolume=%f\nCameraSpeed=%f\nHelpSeen=%d\n"), Volume, MusicVolume, CameraSpeed, bHelpSeen);
+	const FString Text = FString::Printf(TEXT("EffectVolume=%f\nMusicVolume=%f\nCameraSpeed=%f\nFrameLimit=%d\nHelpSeen=%d\n"), Volume, MusicVolume, CameraSpeed, FrameLimit, bHelpSeen);
 	const FTCHARToUTF8 Utf8(*Text);
 	FMdlSaveStore::WriteBytes(FileName, TArray<uint8>(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length()));
+}
+
+TConstArrayView<int32> FMdlSettings::GetFrameLimits()
+{
+	return FrameLimits;
+}
+
+void FMdlSettings::SetFrameLimit(int32 InLimit)
+{
+	FrameLimit = GetFrameLimits().Contains(InLimit) ? InLimit : DefaultFrameLimit;
+	if (CanChangeWindow())
+	{
+		// 화면 설정을 저장할 때 엔진이 다른 값으로 되돌리지 않게 함께 맞춤
+		GEngine->GetGameUserSettings()->SetFrameRateLimit(FrameLimit);
+		GEngine->SetMaxFPS(FrameLimit);
+	}
 }
 
 bool FMdlSettings::CanChangeWindow()

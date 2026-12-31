@@ -31,6 +31,12 @@ public:
 	static float GetCameraSpeed() { return CameraSpeed; }
 	static void SetCameraSpeed(float InSpeed) { CameraSpeed = FMath::Clamp(InSpeed, MinCameraSpeed, MaxCameraSpeed); }
 
+	/** 초당 프레임 제한. 0은 제한 없음 */
+	static int32 GetFrameLimit() { return FrameLimit; }
+	/** 목록에 없는 값은 기본값으로 바꾸고 바로 적용 */
+	static void SetFrameLimit(int32 InLimit);
+	static TConstArrayView<int32> GetFrameLimits();
+
 	/** 게임 방법을 한 번 보여 줬는지 */
 	static bool IsHelpSeen() { return bHelpSeen; }
 	static void SetHelpSeen(bool bSeen) { bHelpSeen = bSeen; }
@@ -47,5 +53,6 @@ private:
 	static float Volume;
 	static float MusicVolume;
 	static float CameraSpeed;
+	static int32 FrameLimit;
 	static bool bHelpSeen;
 };

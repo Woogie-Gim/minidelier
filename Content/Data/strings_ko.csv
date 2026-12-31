@@ -186,6 +186,9 @@ settings.full,전체 화면
 settings.window,창 화면
 settings.size,해상도
 settings.size_value,{0} x {1}
+settings.fps,프레임 제한
+settings.fps_value,초당 {0}프레임
+settings.fps_none,제한 없음
 settings.apply,화면 설정 적용
 settings.editor,화면 설정은 에디터 밖에서 바꿀 수 있어요
 help.title,게임 방법

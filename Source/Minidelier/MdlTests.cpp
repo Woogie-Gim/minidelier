@@ -521,6 +521,7 @@ bool FMdlSettingsTest::RunTest(const FString& Parameters)
 	FMdlSettings::Load();
 	const float Before[] = { FMdlSettings::GetVolume(), FMdlSettings::GetMusicVolume(), FMdlSettings::GetCameraSpeed() };
 	const bool bSeen = FMdlSettings::IsHelpSeen();
+	const int32 FrameLimit = FMdlSettings::GetFrameLimit();
 	const auto Set = [](float Volume, float Music, float Speed, bool bHelp)
 	{
 		FMdlSettings::SetVolume(Volume);
@@ -529,12 +530,16 @@ bool FMdlSettingsTest::RunTest(const FString& Parameters)
 		FMdlSettings::SetHelpSeen(bHelp);
 	};
 	Set(0.35f, 0.15f, 1.65f, true);
+	FMdlSettings::SetFrameLimit(30);
 	FMdlSettings::Save();
 	Set(1.f, 1.f, 1.f, false);
+	FMdlSettings::SetFrameLimit(0);
+	TestEqual(TEXT("프레임 제한 없음"), FMdlSettings::GetFrameLimit(), 0);
 	FMdlSettings::Load();
 	TestEqual(TEXT("효과음"), FMdlSettings::GetVolume(), 0.35f, 0.001f);
 	TestEqual(TEXT("배경음악"), FMdlSettings::GetMusicVolume(), 0.15f, 0.001f);
 	TestEqual(TEXT("카메라 속도"), FMdlSettings::GetCameraSpeed(), 1.65f, 0.001f);
+	TestEqual(TEXT("프레임 제한"), FMdlSettings::GetFrameLimit(), 30);
 	TestTrue(TEXT("게임 방법을 본 기록"), FMdlSettings::IsHelpSeen());
 	// 쓰는 도중에 꺼져 파일이 깨지거나 없어져도 앞 설정을 읽음
 	Set(0.5f, 0.5f, 1.f, true);
@@ -550,6 +555,15 @@ bool FMdlSettingsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("효과음 한계"), FMdlSettings::GetVolume(), 1.f);
 	TestEqual(TEXT("배경음악 한계"), FMdlSettings::GetMusicVolume(), 0.f);
 	TestEqual(TEXT("카메라 속도 한계"), FMdlSettings::GetCameraSpeed(), FMdlSettings::MaxCameraSpeed);
+	FMdlSettings::SetFrameLimit(45);
+	TestEqual(TEXT("목록에 없는 프레임 제한"), FMdlSettings::GetFrameLimit(), 60);
+	// 프레임 제한이 없던 때의 설정 파일
+	const FTCHARToUTF8 Old(TEXT("EffectVolume=0.5\nMusicVolume=0.5\nCameraSpeed=1.0\nHelpSeen=1\n"));
+	FMdlSaveStore::WriteBytes(TEXT("MdlSettings"), TArray<uint8>(reinterpret_cast<const uint8*>(Old.Get()), Old.Length()));
+	FMdlSettings::SetFrameLimit(0);
+	FMdlSettings::Load();
+	TestEqual(TEXT("앞 버전 설정의 프레임 제한"), FMdlSettings::GetFrameLimit(), 60);
+	FMdlSettings::SetFrameLimit(FrameLimit);
 	Set(Before[0], Before[1], Before[2], bSeen);
 	FMdlSettings::Save();
 	return true;

@@ -1080,7 +1080,7 @@ FString AMdlGameMode::DescribeState() const
 		const FMdlSlotInfo& Info = SlotInfos[Slot];
 		Text += FString::Printf(TEXT(" [%d state=%d stage=%d left=%d sec=%.0f pic=%d]"), Slot + 1, static_cast<int32>(Info.State), Info.StageNumber, Info.Remaining, Info.Seconds, SlotPictures.IsValidIndex(Slot) && SlotPictures[Slot] != nullptr);
 	}
-	return Text + FString::Printf(TEXT(" vol=%.2f music=%.2f cam=%.2f"), FMdlSettings::GetVolume(), FMdlSettings::GetMusicVolume(), FMdlSettings::GetCameraSpeed());
+	return Text + FString::Printf(TEXT(" vol=%.2f music=%.2f cam=%.2f fps=%d"), FMdlSettings::GetVolume(), FMdlSettings::GetMusicVolume(), FMdlSettings::GetCameraSpeed(), FMdlSettings::GetFrameLimit());
 }
 
 void AMdlGameMode::TickAutoRun()
