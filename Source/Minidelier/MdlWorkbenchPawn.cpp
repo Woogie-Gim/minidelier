@@ -949,6 +949,47 @@ void AMdlWorkbenchPawn::ReleaseMesh(int32 Index)
 }
 
 #if !UE_BUILD_SHIPPING
+int32 AMdlWorkbenchPawn::CountHiddenLabels(bool bSides) const
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	int32 Wide = 0;
+	int32 Tall = 0;
+	PlayerController->GetViewportSize(Wide, Tall);
+	const double Scale = Tall / 1080.0;
+	// 남은 부품 글자와 코인, 강화 버튼이 차지하는 자리
+	const FBox2D Texts[] = {
+		FBox2D(FVector2D::ZeroVector, FVector2D(360.0, 82.0) * Scale),
+		FBox2D(FVector2D(Wide - 220.0 * Scale, 0.0), FVector2D(Wide, 146.0 * Scale)),
+	};
+	const AMdlDrawerCabinet& Cabinet = *GameMode->GetCabinet();
+	int32 Hidden = 0;
+	for (int32 Index = 0; Index < Cabinet.GetNumDrawers(); ++Index)
+	{
+		const FBox Box = Cabinet.GetLabelBox(Index);
+		FBox2D Area(ForceInit);
+		bool bShown = true;
+		for (int32 Corner = 0; Corner < 4; ++Corner)
+		{
+			FVector2D Point;
+			bShown &= PlayerController->ProjectWorldLocationToScreen(FVector(Corner % 2 ? Box.Max.X : Box.Min.X, Corner / 2 ? Box.Max.Y : Box.Min.Y, Box.Max.Z), Point);
+			Area += Point;
+		}
+		bShown &= Area.Min.Y >= 0.0 && (!bSides || (Area.Min.X >= 0.0 && Area.Max.X <= Wide && Area.Max.Y <= Tall && !Texts[0].Intersect(Area) && !Texts[1].Intersect(Area)));
+		if (bShown && bSides)
+		{
+			// 더미에 가린 것. 글자 양 끝과 가운데를 봄
+			const FVector Eye = Camera->GetComponentLocation();
+			for (const double Side : { Box.Min.Y, Box.GetCenter().Y, Box.Max.Y })
+			{
+				const FVector Spot(Box.GetCenter().X, Side, Box.Max.Z);
+				bShown &= GameMode->GetPile()->Trace(Eye, (Spot - Eye).GetSafeNormal()) == INDEX_NONE;
+			}
+		}
+		Hidden += !bShown;
+	}
+	return Hidden;
+}
+
 bool AMdlWorkbenchPawn::TickViewTest()
 {
 	enum class ECheck { Move, Stay, Home };
@@ -996,6 +1037,11 @@ bool AMdlWorkbenchPawn::TickViewTest()
 		{
 			ViewYawTarget = Step.Yaw;
 		}
+		if (Step.Notches > 0)
+		{
+			// 커서 자리와 상관없이 같은 곳에서 시작
+			FocusTarget = FVector(ViewRange.Clamp(FVector2D(DefaultFocus), DistanceTarget), 0.0);
+		}
 		// 앞 단계의 움직임이 멎은 상태에서 시작
 		UpdateCamera(0.f);
 		Step.Screen == 1 ? ToggleShop() : Step.Screen == 2 ? TogglePause() : void();
@@ -1034,9 +1080,12 @@ bool AMdlWorkbenchPawn::TickViewTest()
 	const double Moved = FVector::Distance(ViewTestStart, Camera->GetComponentLocation());
 	const bool bHome = Focus.Equals(DefaultFocus, 0.5) && FMath::Abs(Distance - ViewRange.FarDistance) < 1.f && FMath::Abs(ViewYaw) < 0.5f;
 	const bool bInside = ViewRange.Work.ExpandBy(1.0).IsInside(FVector2D(Focus));
-	const bool bPass = Room > 0.0 && bInside && (Step.Check == ECheck::Move ? Moved > 5.0 : Step.Check == ECheck::Stay ? Moved < 0.01 : bHome);
+	// 기본 시점에서는 모두, 확대해 위로 올린 화면에서는 위아래로 잘리지 않는지
+	const bool bUp = Step.Key == EKeys::W && Step.Yaw == 0.f;
+	const int32 Hidden = Step.Check == ECheck::Home || bUp ? CountHiddenLabels(Step.Check == ECheck::Home) : 0;
+	const bool bPass = Hidden == 0 && Room > 0.0 && bInside && (Step.Check == ECheck::Move ? Moved > 5.0 : Step.Check == ECheck::Stay ? Moved < 0.01 : bHome);
 	ViewTestFails += !bPass;
-	UE_LOG(LogTemp, Display, TEXT("LogMdl 시야 %s: %s, 이동 %.1fcm, 초점 (%.0f, %.0f), 거리 %.0f, 작업대 끝까지 %.0fcm"), Step.Name, bPass ? TEXT("통과") : TEXT("실패"), Moved, Focus.X, Focus.Y, Distance, Room);
+	UE_LOG(LogTemp, Display, TEXT("LogMdl 시야 %s: %s, 이동 %.1fcm, 초점 (%.0f, %.0f), 거리 %.0f, 작업대 끝까지 %.0fcm, 가린 글자 %d"), Step.Name, bPass ? TEXT("통과") : TEXT("실패"), Moved, Focus.X, Focus.Y, Distance, Room, Hidden);
 	FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("AutoRun") / FString::Printf(TEXT("view_s%d_%s.png"), GameMode->GetStage().Number, Step.Name), true, false);
 	Step.Screen == 1 ? ToggleShop() : Step.Screen == 2 ? TogglePause() : void();
 	ViewTestTime = 0.0;

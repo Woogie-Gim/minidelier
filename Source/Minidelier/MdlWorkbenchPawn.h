@@ -165,4 +165,6 @@ private:
 	double ViewTestTime = 0.0;
 	FVector ViewTestStart = FVector::ZeroVector;
 	int32 ViewTestFails = 0;
+	/** 화면 밖이거나 화면 글자에 가린 개수 글자 수. 옆으로 벗어난 것은 확대했을 때 빼고 셈 */
+	int32 CountHiddenLabels(bool bSides) const;
 };

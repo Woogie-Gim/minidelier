@@ -18,6 +18,9 @@ namespace
 	constexpr double BodyMeshWidth = 13.0;
 	constexpr double TrayWall = 0.8;
 	constexpr double TrayWallHeight = 4.6;
+	/** 개수 글자의 앞뒤 반폭과 높이 1마다 뒤를 가리는 길이 */
+	constexpr double LabelHalf = 1.7;
+	constexpr double ShadePerHeight = 0.84;
 	constexpr float CloseDelay = 0.12f;
 	constexpr float CloseDuration = 0.26f;
 }
@@ -87,25 +90,29 @@ void AMdlDrawerCabinet::Build(const TArray<FMdlPartDef>& InKinds, const TArray<i
 		MdlVisual::SetupMaterial(*Content);
 		Contents.Add(Content);
 
-		// 서랍장 위 견본. 칸 너비를 넘지 않게 맞춤
+		// 서랍장 위 견본. 칸 너비를 넘지 않고 뒤의 글자를 가리지 않게 맞춤
+		const double LabelBack = InRows > 1 ? 2.4 : 6.0;
+		const double SampleRoom = BodyDepth - LabelBack - LabelHalf;
 		const FQuat Turn(FVector::UpVector, UE_DOUBLE_PI * 0.35);
 		FMdlPartDef Shown = Kind;
 		Shown.Rest = Turn * Kind.GetShownRest();
-		const double Grow = FMath::Min3(1.35, (Pitch - 1.5) * 0.5 / Shown.GetRestExtent().Y, (BodyDepth * 0.62) * 0.5 / Shown.GetRestExtent().X);
+		const FVector Half = Shown.GetRestExtent();
+		const double Shade = Half.X + Half.Z * 2.0 * ShadePerHeight;
+		const double Grow = FMath::Min(FMath::Min3(1.35, (Pitch - 1.5) * 0.5 / Half.Y, (BodyDepth * 0.62) * 0.5 / Half.X), (SampleRoom - 0.6) / (Half.X + Shade));
 		UStaticMeshComponent* Sample = NewObject<UStaticMeshComponent>(this);
 		Sample->SetStaticMesh(Mesh);
 		Sample->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Sample->SetupAttachment(RootComponent);
 		Sample->SetRelativeTransform(FTransform(
 			Shown.Rest,
-			FVector(BodyX + BodyDepth * 0.34, Drawer.Front.Y, Drawer.Front.Z + BodyHeight + Shown.GetRestExtent().Z * Grow),
+			FVector(BodyX + FMath::Min(BodyDepth * 0.34, SampleRoom - Shade * Grow), Drawer.Front.Y, Drawer.Front.Z + BodyHeight + Half.Z * Grow),
 			Kind.GetMeshScale(Mesh) * Grow));
 		Sample->RegisterComponent();
 		MdlVisual::SetupMaterial(*Sample);
 
 		UTextRenderComponent* Label = NewObject<UTextRenderComponent>(this);
 		Label->SetupAttachment(RootComponent);
-		Label->SetRelativeLocationAndRotation(FVector(BodyX + BodyDepth - (InRows > 1 ? 2.4 : 6.0), Drawer.Front.Y, Drawer.Front.Z + BodyHeight + 0.1), FRotationMatrix::MakeFromXZ(FVector::UpVector, FVector::ForwardVector).ToQuat());
+		Label->SetRelativeLocationAndRotation(FVector(BodyX + BodyDepth - LabelBack, Drawer.Front.Y, Drawer.Front.Z + BodyHeight + 0.1), FRotationMatrix::MakeFromXZ(FVector::UpVector, FVector::ForwardVector).ToQuat());
 		Label->SetHorizontalAlignment(EHTA_Center);
 		Label->SetVerticalAlignment(EVRTA_TextCenter);
 		// 숫자가 길면 옆 칸과 겹치지 않게 줄임
@@ -128,6 +135,11 @@ void AMdlDrawerCabinet::UpdateLabel(int32 Index)
 	const FDrawer& Drawer = Drawers[Index];
 	Labels[Index]->SetText(FText::FromString(FString::Printf(TEXT("%d/%d"), Drawer.Count, Drawer.Total)));
 	Labels[Index]->SetTextRenderColor(Drawer.Count == Drawer.Total ? FColor(120, 220, 140) : FColor(240, 226, 196));
+}
+
+FBox AMdlDrawerCabinet::GetLabelBox(int32 Drawer) const
+{
+	return Labels[Drawer]->Bounds.GetBox();
 }
 
 int32 AMdlDrawerCabinet::Trace(const FVector& Origin, const FVector& Dir) const

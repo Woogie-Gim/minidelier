@@ -6,7 +6,9 @@ namespace
 {
 	/** 서랍장이 차지하는 앞뒤 자리 */
 	constexpr double CabinetFront = 9.0;
-	constexpr double CabinetBack = 46.0;
+	/** 끝까지 올렸을 때 뒷줄 개수 글자가 화면 글자 아래에 오는 자리 */
+	constexpr double CabinetBack = 57.0;
+	constexpr double RowsBack = 48.0;
 	constexpr double CabinetRowGap = 30.0;
 	/** 가장 멀리 볼 때의 여유. 거리에 곱함 */
 	constexpr double FarSlack = 0.06;
@@ -23,7 +25,7 @@ void FMdlViewRange::Setup(const FMdlStageDef& Stage, double HouseRadius)
 	Work = FBox2D(ForceInit);
 	Work += FBox2D(Stage.HouseLocation - FVector2D(HouseRadius), Stage.HouseLocation + FVector2D(HouseRadius));
 	Work += FBox2D(Stage.PileCenter - Stage.PileHalf, Stage.PileCenter + Stage.PileHalf);
-	Work += FBox2D(FVector2D(CabinetFront, -HalfWidth), FVector2D(CabinetBack + (Stage.CabinetRows - 1) * CabinetRowGap, HalfWidth));
+	Work += FBox2D(FVector2D(CabinetFront, -HalfWidth), FVector2D(Stage.CabinetRows > 1 ? RowsBack + (Stage.CabinetRows - 1) * CabinetRowGap : CabinetBack, HalfWidth));
 	Work += Home;
 }
 

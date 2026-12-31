@@ -40,6 +40,10 @@ public:
 	/** 완료 부품이 집으로 출발하는 위치 */
 	FVector GetLaunchPoint(int32 Drawer) const;
 
+	/** 개수 글자가 차지하는 자리. 시야 점검용 */
+	int32 GetNumDrawers() const { return Drawers.Num(); }
+	FBox GetLabelBox(int32 Drawer) const;
+
 	FMdlDrawerEvent OnDrawerClosed;
 
 	virtual void Tick(float DeltaSeconds) override;

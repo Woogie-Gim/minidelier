@@ -109,7 +109,8 @@ def plan(kinds, radius, rows, half):
     ring = radius + 6.0
     house = [round(20.0 - ring, 1), round(-(2 * ring + 4.0 + 2 * half) / 2 + ring, 1)]
     depth = min(ring - 2.0, 62.0)
-    pile = [round(18.0 - depth, 1), round((2 * ring + 4.0 + 2 * half) / 2 - half, 1)]
+    # 앞끝을 집에 맞춤. 뒤로 붙이면 높은 더미가 서랍 글자를 가림
+    pile = [round(22.0 - 2 * ring + depth, 1), round((2 * ring + 4.0 + 2 * half) / 2 - half, 1)]
     pitch = {10: 15.0, 13: 14.0, 16: 13.0, 19: 12.6, 23: 12.2}[columns]
     near = 20.0 - 2 * ring
     # 뒷줄 개수 글자가 화면 위에 다 보이게. 왼쪽 위 글자판과 겹치는 너비면 그 아래로 내림
