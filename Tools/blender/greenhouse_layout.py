@@ -219,7 +219,7 @@ def tool_shed(y):
     y.add("timber_l", 0, 0, BASE + 12.6, 0, 90, 0)
 
 
-def pergola(y):
+def pergola(y, table="barrel"):
     """천을 늘어뜨린 쉼터"""
     for x in (-5.4, 5.4):
         for v in (-6.0, 6.0):
@@ -232,7 +232,7 @@ def pergola(y):
     for x in spread(3, 3.2):
         for v in spread(4, 3.2):
             y.add("paver_s", x, v, BASE + 0.5)
-    y.add("barrel", 0, 0, BASE + 1.0 + 1.5)
+    y.add(table, 0, 0, BASE + 1.0 + 1.5)
     y.add("disc", 0, 0, BASE + 4.0 + 0.45)
     y.add("pot", 0, 0, BASE + 4.9 + 1.3)
     y.add("flower_lilac", 0, 0, BASE + 4.9 + 3.95)

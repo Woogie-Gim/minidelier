@@ -195,10 +195,10 @@ def shot_house(view, house_id, yaw=None):
     info = houses.HOUSES[house_id]
     radius = info["radius"]
     stage(radius)
-    place(bases.make(house_id, radius), Matrix())
     count = 0
     # 언리얼의 yaw는 블렌더와 도는 방향이 반대
     turn = Matrix.Rotation(math.radians(-(info["yaw"] if yaw is None else yaw)), 4, "Z")
+    place(bases.make(house_id, radius), turn)
     for kind, slots in info["layout"]().items():
         mesh = world_parts.PARTS[kind][1](kind)
         for slot in slots:

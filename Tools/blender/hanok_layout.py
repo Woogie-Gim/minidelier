@@ -54,7 +54,7 @@ def wing(y, front, back, rafters):
     # 뒤쪽 절반은 가로로 깐 마루
     n = round((length + 1) / 8.1)
     for x in (3.05, 5.1):
-        for v in spread(n, (length + 2 - 8) / (n - 1)):
+        for v in spread(n, (length + 2 - 8) / max(1, n - 1)):
             y.add("plank", x, v, FLOOR - 0.35, 0, 90, 0)
     floor = FLOOR
     top = floor + 8.0
@@ -117,6 +117,23 @@ def persimmon_tree(y):
             y.add("persimmon", x, v, BASE + 14.6 + 5.9 * up, 0, a, 0)
 
 
+def gate(g):
+    """기와를 얹은 대문"""
+    for side in (-1, 1):
+        g.add("log_brown", 0, side * 4.3, BASE + 4.0)
+        g.add("timber_m", 0, side * 2.5, BASE + 8.6, 0, 90, 0)
+    g.add("door_l", 1.6, -4.0, BASE + 4.0, 90, 75, 0)
+    g.add("door_r", 1.6, 4.0, BASE + 4.0, 90, -75, 0)
+    s, c = math.sin(math.radians(30)), math.cos(math.radians(30))
+    for side in (-1, 1):
+        for v in spread(3, 3.6):
+            g.add("tile_f", side * 2.0, v, BASE + 9.9, -side * 28, 0, 0)
+        for v in spread(4, 3.6):
+            g.add("tile_m", side * 2.3, v, BASE + 10.5, -side * 28, 0, 0)
+    for v in spread(3, 4.2):
+        g.add("tile_m", 0, v, BASE + 12.1, 0, 90, 0)
+
+
 def hanok():
     y = Yard()
     wing(y.at(12.8, 2.6), ("door", "open", "door", "door"), ("wall", "door", "wall", "wall"), 18)
@@ -147,21 +164,7 @@ def hanok():
             y.add("tile_f", *polar(a, 34.6), BASE + 6.55, 0, a + 90, 180)
             y.add("tile_m", *polar(a, 34.6), BASE + 7.55, 0, a + 90, 0)
 
-    # 대문
-    g = y.at(-34.2, 0.0)
-    for side in (-1, 1):
-        g.add("log_brown", 0, side * 4.3, BASE + 4.0)
-        g.add("timber_m", 0, side * 2.5, BASE + 8.6, 0, 90, 0)
-    g.add("door_l", 1.6, -4.0, BASE + 4.0, 90, 75, 0)
-    g.add("door_r", 1.6, 4.0, BASE + 4.0, 90, -75, 0)
-    s, c = math.sin(math.radians(30)), math.cos(math.radians(30))
-    for side in (-1, 1):
-        for v in spread(3, 3.6):
-            g.add("tile_f", side * 2.0, v, BASE + 9.9, -side * 28, 0, 0)
-        for v in spread(4, 3.6):
-            g.add("tile_m", side * 2.3, v, BASE + 10.5, -side * 28, 0, 0)
-    for v in spread(3, 4.2):
-        g.add("tile_m", 0, v, BASE + 12.1, 0, 90, 0)
+    gate(y.at(-34.2, 0.0))
 
     # 디딤돌과 댓돌
     for i, (x, v) in enumerate(((-28.0, 0.4), (-22.4, -0.5), (-16.8, 0.6), (-11.2, 0.0), (-5.6, 0.8), (-12.0, -7.2), (-7.0, -10.6), (-10.0, 6.4), (-9.6, 12.2))):

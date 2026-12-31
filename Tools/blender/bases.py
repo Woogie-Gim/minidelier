@@ -1,11 +1,70 @@
 """집 받침과 지형. 부품이 놓이는 윗면은 높이 0.6"""
 import math
 
+import cliff_layout
 import mdl_parts as mp
 
 
 def disc(s, radius, material, top=0.6, sides=96, edge=0.6):
     s.lathe([(0, 0), (radius, 0), (radius + edge, 0.2), (radius + edge, top - 0.15), (radius + edge * 0.4, top), (0, top)], material, sides)
+
+
+def slab(s, points, low, high, side, top):
+    """위에서 본 모양대로 세운 기둥꼴. 점은 반시계 방향"""
+    n = len(points)
+    down = [s.bm.verts.new((x, -y, low)) for x, y in points]
+    up = [s.bm.verts.new((x, -y, high)) for x, y in points]
+    for i in range(n):
+        k = (i + 1) % n
+        s.bm.faces.new((down[k], down[i], up[i], up[k]))
+    s.bm.faces.new(up[::-1])
+    s._finish(down + up, side, False)
+    s.paint(top, lambda m: abs(m.z - high) < 0.01)
+
+
+def water(s, c):
+    """떨어지는 물. 세로로 흐르는 흰 결이 있는 굽은 면"""
+    low, high = c.FALL
+    wide, tall = 44, 26
+    rows = []
+    for k in range(tall + 1):
+        t = k / tall
+        row = []
+        for i in range(wide + 1):
+            u = i / wide
+            wave = 0.42 * math.sin(u * 31 + 1.3 * math.sin(t * 5)) + 0.22 * math.sin(u * 67 + t * 4)
+            # 위는 물길로 이어지고 아래로 갈수록 앞으로 나옴
+            x = c.FALL_X + 1.2 * (1 - min(1, t * 9)) - 1.9 * t ** 0.6 - wave * min(1, t * 4)
+            y = low + (high - low) * u + 0.5 * math.sin(t * 6 + u * 9) * t * (1 - u) * u * 4
+            z = 0.6 + (c.TOP + 0.2) * (1 - t)
+            row.append(s.bm.verts.new((x, -y, z)))
+        rows.append(row)
+    for a, b in zip(rows, rows[1:]):
+        for i in range(wide):
+            s.bm.faces.new((a[i], b[i], b[i + 1], a[i + 1]))
+    s._finish([v for row in rows for v in row], "Clay_sky")
+    white = "Clay_white"
+    if white not in s.slots:
+        s.slots.append(white)
+    index = s.slots.index(white)
+    rng = s.random
+    streak = [rng.random() for _ in range(wide)]
+    start = [rng.random() * 0.7 for _ in range(wide)]
+    for k in range(tall):
+        for i in range(wide):
+            t = k / tall
+            if streak[i] < 0.26 and start[i] < t < start[i] + 0.4 or t > 0.93 or t < 0.05 and i % 3:
+                face = s.bm.faces.get((rows[k][i], rows[k + 1][i], rows[k + 1][i + 1], rows[k][i + 1]))
+                face.material_index = index
+    # 아래의 물보라와 둥근 물결
+    for i in range(15):
+        y = low + (high - low) * (i + 0.5) / 15
+        size = rng.uniform(1.3, 2.4)
+        s.pillow((size, size, size * 0.7), white, 2.2, 10, 6, (c.FALL_X - 2.3 - rng.uniform(0, 1.4), -y, 0.85))
+    for r in (8.0,):
+        for k in range(12):
+            a = math.radians(108 + 13 * k)
+            s.box((0.22, r * 0.12, 0.08), (c.FALL_X + 1 + r * math.cos(a) * 1.1, -(low + high) / 2 + r * math.sin(a) * 0.72, 0.76), "Clay_sky", 0.05, 1, (0, 0, math.degrees(a)))
 
 
 def finish(s, name):
@@ -28,6 +87,15 @@ def make(house, radius):
         disc(s, radius, "Glass_teal")
         s.lathe([(0, 0.62), (32.2, 0.62), (33.4, 0.5)], "Stone_cream", 96)
         s.lathe([(0, 0.66), (27.6, 0.66), (28.2, 0.55)], "Plant_olive", 96)
+    elif house == "cliff":
+        # 두 단으로 된 절벽 속과 폭포. 겉은 부품인 바위로 덮임
+        disc(s, radius, "Plant_olive")
+        c = cliff_layout
+        slab(s, c.MIDDLE, 0.3, 0.6 + c.MID, "Stone_slate", "Plant_olive")
+        slab(s, c.SUMMIT, 0.3, 0.6 + c.TOP, "Stone_slate", "Plant_olive")
+        slab(s, c.POOL, 0.3, 0.72, "Glass_teal", "Glass_teal")
+        slab(s, c.STREAM, 0.6 + c.TOP - 0.2, 0.6 + c.TOP + 0.12, "Glass_teal", "Glass_teal")
+        water(s, c)
     else:
         disc(s, radius, "Plant_olive")
     return finish(s, "SM_base_" + house)
