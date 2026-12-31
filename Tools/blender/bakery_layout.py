@@ -22,6 +22,11 @@ def fill(length, first=5.0):
     return out
 
 
+def edge(degrees, radius=27.0):
+    """둘레 포석 바로 안쪽 자리"""
+    return radius * math.cos(math.radians(degrees)), radius * math.sin(math.radians(degrees))
+
+
 def bakery():
     p = {}
 
@@ -200,8 +205,6 @@ def bakery():
     # 건물 뒤와 옆의 낮은 꽃밭
     for i in range(9):
         add("bush", BACK + 3.4, (i - 4) * 3.2, BASE + 1.4, 0, 47 * i, 0)
-    for i in range(5):
-        add("bush", 0.5 + 3.1 * i, SIDE + (3.4, 4.0, 3.3, 3.8, 3.5)[i], BASE + 1.4, 0, 71 * i, 0)
 
     # 왼쪽 앞의 벽돌 꽃밭
     fx, fy = -12.5, -21.0
@@ -221,10 +224,9 @@ def bakery():
     for i in range(4):
         for d in (0.0, 3.3):
             add("paver_s", -5.5 + 3.3 * i, -(SIDE + 3.2) - d, BASE + 0.5, 0, 90 * (i % 4), 0)
-    yard = [(27.0 * math.cos(math.radians(v)), 27.0 * math.sin(math.radians(v))) for v in (-50, -30, -10)]
-    yard += [(26.3, 5.0), (24.6, 9.4), (17.9, 20.2), (6.6, 26.6), (-1.2, 22.0)]
-    for i, (x, y) in enumerate(yard):
-        add("bush", x, y, BASE + 1.4, 0, 47 * i, 0)
+    # 뒤 가장자리는 두세 포기씩 묶음
+    for i, v in enumerate((-50, -36, -12, 6.8, 13.6)):
+        add("bush", *edge(v), BASE + 1.4, 0, 47 * i, 0)
 
     # 집 뒤 화덕용 장작 두 더미와 뒷길
     for y, rows in ((-5.0, (6, 5, 4, 3)), (6.5, (4, 3, 2, 1))):
@@ -236,9 +238,19 @@ def bakery():
 
     # 화분과 꽃
     spots = [(-7.6, 13.0), (-4.6, 2.9 + 0.9), (-4.6, -3.8)]
-    spots += [(27.0 * math.cos(a), 27.0 * math.sin(a)) for a in (math.radians(v) for v in (-152, -140, -40, -20, 0, 152))]
-    # 오른쪽 마당은 두세 개씩 모아 흩어 놓음
-    spots += [(-3.6, 17.0), (-5.4, 20.4), (2.4, 20.9), (4.9, 23.4), (1.2, 24.6), (9.2, 24.9), (12.6, 20.3), (15.0, 22.6), (19.6, 16.4), (21.7, 13.3)]
+    spots += [edge(v) for v in (-152, -140, -43, -19, 0, 152)]
+    # 오른쪽은 벽 앞과 가장자리에 화단처럼 묶고 사이는 잔디로 비움. 참이면 화분
+    beds = [((-0.6, 16.6), True), ((2.5, 16.4), False), ((5.6, 16.6), False), ((3.9, 19.2), True)]
+    beds += [((10.4, 16.4), False), ((13.5, 16.6), True), ((12.0, 19.2), False), ((8.9, 19.3), True)]
+    for middle, inner in ((91, True), (63, False), (36, False)):
+        beds += [(edge(middle - 6.8), True), (edge(middle), False), (edge(middle + 6.8), middle > 30)]
+        if inner:
+            beds.append((edge(middle + 3.4, 24.1), False))
+    for i, ((x, y), potted) in enumerate(beds):
+        if potted:
+            spots.append((x, y))
+        else:
+            add("bush", x, y, BASE + 1.4, 0, 71 * i, 0)
     for x, y in spots:
         add("pot", x, y, BASE + 1.3)
         add("bush", x, y, BASE + 3.5, 0, x * 40, 0)

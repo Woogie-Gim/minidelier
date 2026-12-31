@@ -220,7 +220,7 @@ def main():
     args = sys.argv[sys.argv.index("--") + 1:]
     yaw = sum(float(a[6:]) for a in args if a.startswith("--yaw="))
     args = [a for a in args if not a.startswith("--yaw=")]
-    kind, out = args[0], Path(args[1]) if len(args) > 1 else None
+    kind, out = args[0], Path(args[1]).resolve() if len(args) > 1 else None
     draft = len(args) > 2
     scene = reset()
     if kind == "report":
