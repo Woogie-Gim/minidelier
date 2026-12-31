@@ -99,13 +99,21 @@ def tweezers():
 def magnet():
     """말굽 자석"""
     s = mp.Shape(87)
-    n = 13
-    for i in range(n):
-        a = math.radians(180 * i / (n - 1))
-        s.box((1.55, 2.4, 2.4), (-3.6 * math.sin(a), 3.6 * math.cos(a), 1.3), "Clay_red", 0.16, 1, (0, 0, math.degrees(a) - 180 if i else 0))
+    # 굽은 부분은 이어진 면 하나로
+    n, rows = 24, []
+    for i in range(n + 1):
+        a = math.radians(180 * i / n)
+        ring = []
+        for out, up in ((2.4, 0.3), (4.8, 0.3), (4.8, 2.3), (2.4, 2.3)):
+            ring.append(s.bm.verts.new((-out * math.sin(a), out * math.cos(a), up)))
+        rows.append(ring)
+    for p, q in zip(rows, rows[1:]):
+        for k in range(4):
+            s.bm.faces.new((p[k], p[(k + 1) % 4], q[(k + 1) % 4], q[k]))
+    s._finish([v for ring in rows for v in ring], "Clay_red")
     for side in (-1, 1):
-        s.box((4.2, 2.4, 2.4), (2.1, side * 3.6, 1.3), "Clay_red", 0.2, 2)
-        s.box((2.2, 2.5, 2.5), (5.2, side * 3.6, 1.3), "Metal_white", 0.2, 2)
+        s.box((4.4, 2.4, 2.0), (2.1, side * 3.6, 1.3), "Clay_red", 0.2, 2)
+        s.box((2.2, 2.5, 2.1), (5.2, side * 3.6, 1.3), "Metal_white", 0.2, 2)
     return s
 
 
