@@ -177,6 +177,79 @@ def country_cabin():
     return {"baseRadius": 31.0, "parts": parts}
 
 
+def country_cabin_v2():
+    """둘레 장식을 다시 놓은 개선안. 집과 부품 수는 그대로이고 확인 전에는 게임 데이터에 쓰지 않음"""
+    result = country_cabin()
+    parts = result["parts"]
+    before = {kind: len(info["slots"]) for kind, info in parts.items()}
+    flat = lambda x, y, z, yaw=0.0: [x, y, z, 0, yaw, 0]
+
+    # 문에서 대문까지 굽은 길, 문 앞 쉼터, 짚단으로 가는 샛길
+    path = [(-10.6, -2.6), (-10.6, 2.6), (-15.6, 0.4), (-20.0, 3.2), (-23.6, 7.2), (-26.0, 11.6)]
+    yard = [(-15.4, -5.0), (-14.8, -10.4), (-13.8, -15.8), (-10.6, -20.2), (-5.4, -21.4)]
+    back = [(-12.8, 17.4), (-8.6, 21.0), (-3.4, 22.6), (2.2, 23.4), (7.6, 22.4)]
+    around = [(14.0, 9.6), (14.6, 4.4), (15.2, -0.8), (14.6, -6.0), (-20.6, -1.6), (-15.4, 6.0)]
+    parts["disc"]["slots"] = [flat(x, y, BASE + 0.45, 47.0 * i) for i, (x, y) in enumerate(path + yard + back + around)]
+
+    # 짚단은 한쪽에 모아 높이가 다른 더미로. 하나는 기대어 세움
+    hay = []
+    for x, y, count in ((-1.2, -26.4, 9), (4.2, -25.0, 6), (1.6, -20.0, 4), (9.0, -22.0, 3)):
+        hay += [flat(x + 0.25 * math.sin(2.1 * i), y + 0.25 * math.cos(1.7 * i), BASE + 0.45 + 0.9 * i, 31.0 * i) for i in range(count)]
+    hay += [flat(-6.4, -26.8, BASE + 0.45 + 0.9 * i, 20.0 * i) for i in range(before["disc_yellow"] - len(hay))]
+    parts["disc_yellow"]["slots"] = hay
+
+    # 나무. 뒤쪽 큰 숲, 오른쪽 작은 숲, 대문 옆 한 그루. 글자는 아래부터 나무통, 초록, 단풍
+    spots = [
+        (20.6, -14.8, "bggg"), (25.4, -11.0, "bo"), (20.4, -9.6, "bgg"), (25.8, -5.2, "bggo"), (21.0, -3.6, "bo"), (26.6, 0.6, "bggg"), (21.6, 2.2, "boo"),
+        (26.0, 6.2, "bg"), (20.8, 7.8, "bgg"), (24.2, 11.8, "bggo"), (19.2, 13.4, "bo"), (15.6, -19.0, "bo"), (20.2, -20.0, "bg"),
+        (14.4, 18.4, "booo"), (19.2, 19.4, "bg"), (13.0, 24.0, "bgg"), (8.0, 27.6, "bo"), (2.6, 28.4, "bggg"),
+        (-18.6, 16.6, "boo"), (-15.4, 22.6, "bo"), (-20.6, 20.4, "bg"), (-9.6, 26.4, "booo"),
+        (-19.4, -19.2, "boo"), (-24.2, -14.8, "bo"), (-14.4, -24.2, "bo"),
+    ]
+    height = {"barrel_brown": 3.0, "cone_green": 2.5, "cone_orange": 2.5}
+    kind_of = {"b": "barrel_brown", "g": "cone_green", "o": "cone_orange"}
+    trees = {kind: [] for kind in height}
+    for i, (x, y, stack) in enumerate(spots):
+        z = BASE
+        for letter in stack:
+            kind = kind_of[letter]
+            trees[kind].append(flat(x, y, z + (1.5 if letter == "b" else 2.5), 53.0 * i))
+            z += height[kind]
+    # 남는 것은 나무 사이의 어린 나무
+    young = [(-4.6, 27.8), (24.3, 16.0), (-23.2, 17.2), (28.0, -8.0), (16.4, -13.2)]
+    for kind in ("cone_green", "cone_orange"):
+        while len(trees[kind]) < before[kind]:
+            x, y = young.pop(0)
+            trees[kind].append(flat(x, y, BASE + 2.5, 61.0 * len(young)))
+    for kind, slots in trees.items():
+        parts[kind]["slots"] = slots
+
+    # 앞뜰 텃밭 한 곳과 벽을 따라 무리 지은 덤불. 열매는 절반만 덤불 위에, 나머지는 수확해 모음
+    beds = [(-19.6 - 3.3 * r, -5.8 - 3.2 * c) for r in range(2) for c in range(2)]
+    wall = [(-10.2, 6.8), (-10.6, 9.9), (-10.0, 12.9), (-10.4, -6.6), (-10.0, -9.7), (-13.2, 9.2), (-13.4, 12.6)]
+    side = [(12.0, -10.6), (12.2, 13.0), (10.4, 16.0), (-3.6, 18.6), (5.0, 18.8), (-6.8, 17.0), (12.0, -14.0), (6.8, -16.4), (3.6, -15.6)]
+    gate = [(-28.4, 4.2), (-16.8, 13.6), (-28.6, 1.1), (-17.6, 10.6), (-10.2, -12.9)]
+    bushes = beds + wall + side + gate
+    parts["ball_green"]["slots"] = [flat(x, y, BASE + 1.5, 77.0 * i) for i, (x, y) in enumerate(bushes)]
+    fruit = [flat(x, y, BASE + 4.5, 40.0 * i) for i, (x, y) in enumerate(beds + wall[:3] + side[3:5] + gate[:1])]
+    pile = [(-21.8, -14.2), (-18.7, -14.6), (-20.4, -11.9)]
+    fruit += [flat(x, y, BASE + 1.5, 70.0 * i) for i, (x, y) in enumerate(pile)] + [flat(-20.3, -13.4, BASE + 3.9, 15.0)]
+    drops = [(-1.0, 25.8), (17.6, 10.2), (17.0, -9.4), (-15.0, 19.0), (-24.4, 2.2), (12.2, -17.2), (-2.0, -15.6), (16.4, 22.4), (5.6, 26.0), (9.6, 19.2), (-17.8, -23.0)]
+    while len(fruit) < before["ball_red"]:
+        x, y = drops.pop(0)
+        fruit.append(flat(x, y, BASE + 1.5, 33.0 * len(drops)))
+    parts["ball_red"]["slots"] = fruit
+
+    # 대문 기둥은 두 단으로 낮추고 남은 돌은 길가의 낮은 담으로
+    white = parts["cube_white"]["slots"][:-8]
+    white += [flat(x, y, BASE + 1.5 + 3.0 * level, 40.0) for x, y in ((-28.2, 7.6), (-22.0, 13.4)) for level in range(2)]
+    white += [flat(-27.4 + 0.4 * i, -1.6 - 3.3 * i, BASE + 1.5, -7.0) for i in range(4)]
+    parts["cube_white"]["slots"] = white
+    after = {kind: len(info["slots"]) for kind, info in parts.items()}
+    assert before == after, {k: (before[k], after[k]) for k in before if before[k] != after[k]}
+    return result
+
+
 def clean(value):
     if isinstance(value, float):
         return round(value, 3)

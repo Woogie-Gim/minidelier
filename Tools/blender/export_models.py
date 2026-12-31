@@ -1,6 +1,6 @@
-"""모든 모델을 언리얼용 FBX로. 사용: blender --background --factory-startup --python 이파일 -- 저장폴더 [묶음 번호/묶음 수]
+"""모든 모델을 언리얼용 FBX로. 사용: blender --background --factory-startup --python 이파일 -- 저장폴더 [묶음 번호/묶음 수 또는 clay]
 
-부품은 Parts, 집 받침과 물은 Houses, 가구와 도구는 Furniture 폴더. 블렌더 1을 1cm로 내보냄
+clay를 붙이면 점토 화풍 개선안만 Clay 폴더에 저장. 부품은 Parts, 집 받침과 물은 Houses, 가구와 도구는 Furniture 폴더. 블렌더 1을 1cm로 내보냄
 """
 import sys
 from pathlib import Path
@@ -9,6 +9,7 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bases
+import clay_parts
 import furniture
 import houses
 import world_parts
@@ -27,10 +28,11 @@ def jobs():
 def main():
     args = sys.argv[sys.argv.index("--") + 1:]
     out = Path(args[0]).resolve()
-    part, parts = map(int, args[1].split("/")) if len(args) > 1 else (0, 1)
+    clay = args[1:] == ["clay"]
+    part, parts = map(int, args[1].split("/")) if len(args) > 1 and not clay else (0, 1)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.preferences.addon_enable(module="io_scene_fbx")
-    for index, (path, make) in enumerate(jobs()):
+    for index, (path, make) in enumerate(clay_parts.jobs() if clay else jobs()):
         if index % parts != part:
             continue
         file = out / (path + ".fbx")

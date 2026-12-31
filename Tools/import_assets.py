@@ -104,8 +104,8 @@ class Graph:
             raise RuntimeError(f"연결 실패 {prop}")
 
 
-def surface(path, glass):
-    """모든 부품의 바탕. 값 번호는 MdlVisual::EPrimitiveData와 같음"""
+def surface(path, glass, spread=0.44):
+    """모든 부품의 바탕. spread는 부품끼리의 밝기 차이. 값 번호는 MdlVisual::EPrimitiveData와 같음"""
     material = new_material(path)
     if glass:
         material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
@@ -115,7 +115,7 @@ def surface(path, glass):
     bumps = g.node("TextureSampleParameter2D", parameter_name="Bumps", texture=unreal.load_asset("/Game/Materials/Textures/T_Wood_N"), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
     tint = g.node("VectorParameter", parameter_name="Color", default_value=unreal.LinearColor(0.5, 0.5, 0.5, 1))
     # 부품마다 밝기를 조금씩 다르게
-    vary = g.add(g.multiply(g.node("PerInstanceRandom"), g.constant(0.44)), g.constant(1.76))
+    vary = g.add(g.multiply(g.node("PerInstanceRandom"), g.constant(spread)), g.constant(1.98 - spread / 2))
     base = g.multiply(tint, g.multiply((masks, "R"), vary))
     g.out(base, "MP_BASE_COLOR")
     g.out(masks, "MP_ROUGHNESS", "G")
@@ -159,21 +159,32 @@ def linear(code):
     return [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in values]
 
 
-def instance(name, solid, glass):
-    path = f"/Game/Materials/Parts/MI_{name}"
+def instance(name, solid, glass, folder="/Game/Materials/Parts", images="/Game/Materials/Textures/T_", glow=GLOW):
+    path = f"{folder}/MI_{name}"
     if not ASSETS.does_asset_exist(path):
-        TOOLS.create_asset(f"MI_{name}", "/Game/Materials/Parts", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        TOOLS.create_asset(f"MI_{name}", folder, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     made = unreal.load_asset(path)
     base, color = name.split("_")
     LIB.set_material_instance_parent(made, glass if name == "Glass_mint" else solid)
-    LIB.set_material_instance_texture_parameter_value(made, "Masks", unreal.load_asset(f"/Game/Materials/Textures/T_{base}_M"))
-    LIB.set_material_instance_texture_parameter_value(made, "Bumps", unreal.load_asset(f"/Game/Materials/Textures/T_{base}_N"))
+    LIB.set_material_instance_texture_parameter_value(made, "Masks", unreal.load_asset(f"{images}{base}_M"))
+    LIB.set_material_instance_texture_parameter_value(made, "Bumps", unreal.load_asset(f"{images}{base}_N"))
     LIB.set_material_instance_vector_parameter_value(made, "Color", unreal.LinearColor(*linear(PALETTE[color]), 1))
     LIB.set_material_instance_scalar_parameter_value(made, "Metallic", 1.0 if base == "Metal" else 0.0)
-    LIB.set_material_instance_scalar_parameter_value(made, "NightGlow", GLOW.get(name, 0.0))
+    LIB.set_material_instance_scalar_parameter_value(made, "NightGlow", glow.get(name, 0.0))
     LIB.update_material_instance(made)
     ASSETS.save_loaded_asset(made)
     return made
+
+
+def mesh_options(task):
+    options = unreal.FbxImportUI()
+    options.import_mesh, options.import_materials, options.import_textures, options.import_as_skeletal = True, False, False, False
+    options.mesh_type_to_import = unreal.FBXImportType.FBXIT_STATIC_MESH
+    data = options.static_mesh_import_data
+    data.combine_meshes, data.auto_generate_collision, data.generate_lightmap_u_vs, data.remove_degenerates = True, True, False, True
+    data.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
+    data.vertex_color_import_option = unreal.VertexColorImportOption.IGNORE
+    task.options = options
 
 
 def meshes(solid, glass, water):
@@ -182,17 +193,7 @@ def meshes(solid, glass, water):
         for file in sorted(glob.glob(os.path.join(SOURCE, "Models", folder, "*.fbx"))):
             jobs.append((file, f"/Game/{folder}", os.path.splitext(os.path.basename(file))[0]))
 
-    def setup(task):
-        options = unreal.FbxImportUI()
-        options.import_mesh, options.import_materials, options.import_textures, options.import_as_skeletal = True, False, False, False
-        options.mesh_type_to_import = unreal.FBXImportType.FBXIT_STATIC_MESH
-        data = options.static_mesh_import_data
-        data.combine_meshes, data.auto_generate_collision, data.generate_lightmap_u_vs, data.remove_degenerates = True, True, False, True
-        data.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
-        data.vertex_color_import_option = unreal.VertexColorImportOption.IGNORE
-        task.options = options
-
-    bring(jobs, setup)
+    bring(jobs, mesh_options)
     made, sizes = {}, {}
     for _, folder, name in jobs:
         mesh = unreal.load_asset(f"{folder}/{name}")
@@ -239,4 +240,5 @@ def main():
     unreal.log("가져오기 끝 " + str({k: v for k, v in report.items() if k != "sizes"}))
 
 
-main()
+if __name__ == "__main__":
+    main()
