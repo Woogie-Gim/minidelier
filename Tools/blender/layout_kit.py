@@ -34,6 +34,7 @@ class Yard:
     def __init__(self, parts=None, x=0.0, y=0.0, z=0.0, yaw=0.0):
         self.parts = {} if parts is None else parts
         self.origin = (x, y, z, yaw)
+        self.shapes = {"count": {}, "rows": [], "table": ()}
 
     def at(self, x=0.0, y=0.0, z=0.0, yaw=0.0):
         ox, oy, oz, turn = self.origin
@@ -47,21 +48,31 @@ class Yard:
 
     def room(self, x, y, radius, low=0.0, high=60.0):
         """세로 low에서 high 사이에서 반지름 radius의 자리가 비었는지. 원점을 옮기지 않은 좌표로만 사용"""
+        cache = self.shapes
         for kind, slots in self.parts.items():
+            done = cache["count"].get(kind, 0)
             half = np.array(SIZES[kind]) / 2
-            reach = np.linalg.norm(half)
-            for slot in slots:
-                dx, dy = x - slot[0], y - slot[1]
-                if dx * dx + dy * dy > (reach + radius) ** 2:
-                    continue
-                m = np.abs(axes(*slot[3:])) @ half
-                if slot[2] - m[2] > high - 0.05 or slot[2] + m[2] < low + 0.05:
-                    continue
-                c, s = math.cos(math.radians(slot[4])), math.sin(math.radians(slot[4]))
+            for slot in slots[done:]:
+                rise = (np.abs(axes(*slot[3:])) @ half)[2]
                 flat = np.abs(axes(slot[3], 0, slot[5])) @ half
-                px, py = max(0.0, abs(c * dx + s * dy) - flat[0]), max(0.0, abs(c * dy - s * dx) - flat[1])
-                if px * px + py * py < radius * radius:
-                    return False
+                a = math.radians(slot[4])
+                cache["rows"].append((slot[0], slot[1], slot[2] - rise, slot[2] + rise, math.cos(a), math.sin(a), flat[0], flat[1]))
+            cache["count"][kind] = len(slots)
+        if not cache["rows"]:
+            return True
+        if len(cache["table"]) != len(cache["rows"]):
+            cache["table"] = np.array(cache["rows"])
+        t = cache["table"]
+        dx, dy = x - t[:, 0], y - t[:, 1]
+        px = np.maximum(0, np.abs(t[:, 4] * dx + t[:, 5] * dy) - t[:, 6])
+        py = np.maximum(0, np.abs(t[:, 4] * dy - t[:, 5] * dx) - t[:, 7])
+        return not bool(np.any((t[:, 2] < high - 0.05) & (t[:, 3] > low + 0.05) & (px * px + py * py < radius * radius)))
+
+    def place(self, kind, x, y, radius, z, yaw=0.0, low=BASE, high=60.0):
+        """빈자리면 바닥에서 z 높이에 놓음"""
+        if not self.room(x, y, radius, low, high):
+            return False
+        self.add(kind, x, y, BASE + z, 0, yaw, 0)
         return True
 
     def total(self):

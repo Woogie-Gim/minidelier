@@ -75,6 +75,9 @@ def get_material(name):
         bsdf.inputs["Coat Weight"].default_value = 0.6
         bsdf.inputs["Emission Color"].default_value = (*linear("#FFB54D"), 1)
         bsdf.inputs["Emission Strength"].default_value = 0.0
+    if name == "Glass_mint":
+        # 온실 유리만 안이 비쳐 보임
+        bsdf.inputs["Alpha"].default_value = 0.42
     if base in ("Cloth", "Plant"):
         bsdf.inputs["Sheen Weight"].default_value = 0.25
     return mat
