@@ -1,0 +1,90 @@
+# 수동 저장, 복사본, 덮어쓰기, 삭제. 칸이 생기기 전의 저장이 하나 있는 상태에서 시작
+wait 3
+click continue
+wait 1
+click slot1
+wait 4
+expect screen=None menu=None ask=0 paused=0 slot=1
+key Escape
+wait 1
+# 지금 칸에 저장
+click save
+wait 1
+expect menu=SlotsSave
+click slot1
+wait 1
+expect notice=1번
+shot slots_save
+# 빈 칸에는 복사본, 다시 고르면 물어봄
+click slot2
+wait 1
+expect notice=2번
+click slot2
+wait 1
+expect ask=1
+shot ask_save
+click no
+expect ask=0
+click slot2
+wait 1
+click yes
+wait 1
+expect notice=2번
+# 빈 칸에는 복사본
+click slot3
+wait 1
+expect notice=3번
+key Escape
+click settings
+wait 1
+shot pause_settings
+click back
+click help
+wait 1
+click back
+click resume
+wait 1
+expect screen=None menu=None ask=0 paused=0
+key Escape
+wait 1
+click title
+wait 5
+expect screen=Title menu=None
+click new
+wait 1
+expect [3 state=1
+# 새 게임이 쓰고 있는 칸을 고르면 물어봄
+click slot1
+wait 1
+expect ask=1
+shot ask_new
+key Escape
+expect menu=SlotsNew ask=0
+# 삭제
+click delete3
+wait 1
+expect ask=1
+shot ask_delete
+click no
+expect [3 state=1
+click delete3
+wait 1
+click yes
+wait 1
+expect [3 state=0
+expect [2 state=1
+click back
+click continue
+wait 1
+expect [1 state=1
+key Escape
+expect screen=Title menu=None
+# 덮어쓰고 새로 시작
+click new
+wait 1
+click slot2
+wait 1
+click yes
+wait 7
+expect slot=2 stage=1 left=120
+expect menu=Help

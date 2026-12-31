@@ -1,0 +1,7 @@
+# 저장이 없으면 이어하기를 눌러도 열리지 않음
+wait 3
+expect [1 state=0
+click continue
+wait 1
+expect screen=Title menu=None
+shot title_empty

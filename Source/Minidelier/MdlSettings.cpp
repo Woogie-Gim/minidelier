@@ -2,31 +2,61 @@
 
 #include "Engine/Engine.h"
 #include "GameFramework/GameUserSettings.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "MdlSaveStore.h"
 #include "Misc/ConfigCacheIni.h"
 
 namespace
 {
 	const TCHAR* Section = TEXT("Minidelier");
+	const TCHAR* FileName = TEXT("MdlSettings");
+
+	float ReadFloat(const TCHAR* Key, float Default)
+	{
+		float Value = Default;
+		GConfig->GetFloat(Section, Key, Value, GGameUserSettingsIni);
+		return FMath::IsFinite(Value) ? Value : Default;
+	}
 }
 
 float FMdlSettings::Volume = 1.f;
 float FMdlSettings::MusicVolume = 0.6f;
+float FMdlSettings::CameraSpeed = 1.f;
+bool FMdlSettings::bHelpSeen = false;
 
 void FMdlSettings::Load()
 {
-	float Saved = 1.f;
-	GConfig->GetFloat(Section, TEXT("Volume"), Saved, GGameUserSettingsIni);
-	SetVolume(Saved);
-	float SavedMusic = 0.6f;
-	GConfig->GetFloat(Section, TEXT("MusicVolume"), SavedMusic, GGameUserSettingsIni);
-	SetMusicVolume(SavedMusic);
+	TArray<uint8> Bytes;
+	const bool bSaved = FMdlSaveStore::ReadBytes(FileName, Bytes);
+	FString Text;
+	if (bSaved)
+	{
+		Bytes.Add(0);
+		Text = UTF8_TO_TCHAR(Bytes.GetData());
+	}
+	// 파일이 없으면 전에 엔진 설정 파일에 적던 값을 사용
+	const auto Read = [&Text, bSaved](const TCHAR* Key, float Default)
+	{
+		float Value = Default;
+		if (bSaved)
+		{
+			FParse::Value(*Text, *(FString(Key) + TEXT("=")), Value);
+			return FMath::IsFinite(Value) ? Value : Default;
+		}
+		return ReadFloat(Key, Default);
+	};
+	SetVolume(Read(TEXT("EffectVolume"), ReadFloat(TEXT("Volume"), 1.f)));
+	SetMusicVolume(Read(TEXT("MusicVolume"), 0.6f));
+	SetCameraSpeed(Read(TEXT("CameraSpeed"), 1.f));
+	bHelpSeen = Read(TEXT("HelpSeen"), 0.f) > 0.5f;
 }
 
 void FMdlSettings::Save()
 {
-	GConfig->SetFloat(Section, TEXT("Volume"), Volume, GGameUserSettingsIni);
-	GConfig->SetFloat(Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
-	GConfig->Flush(false, GGameUserSettingsIni);
+	// 엔진 설정 파일은 바꿔 쓰는 도중에 없어질 수 있어 저장 칸과 같은 방식으로 따로 적음
+	const FString Text = FString::Printf(TEXT("EffectVolume=%f\nMusicVolume=%f\nCameraSpeed=%f\nHelpSeen=%d\n"), Volume, MusicVolume, CameraSpeed, bHelpSeen);
+	const FTCHARToUTF8 Utf8(*Text);
+	FMdlSaveStore::WriteBytes(FileName, TArray<uint8>(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length()));
 }
 
 bool FMdlSettings::CanChangeWindow()
@@ -34,18 +64,47 @@ bool FMdlSettings::CanChangeWindow()
 	return !GIsEditor && GEngine && GEngine->GetGameUserSettings();
 }
 
-bool FMdlSettings::IsFullscreen()
+FMdlVideo FMdlSettings::GetVideo()
 {
-	return CanChangeWindow() && GEngine->GetGameUserSettings()->GetFullscreenMode() != EWindowMode::Windowed;
-}
-
-void FMdlSettings::ToggleFullscreen()
-{
+	FMdlVideo Video;
 	if (CanChangeWindow())
 	{
-		UGameUserSettings* Settings = GEngine->GetGameUserSettings();
-		Settings->SetFullscreenMode(IsFullscreen() ? EWindowMode::Windowed : EWindowMode::WindowedFullscreen);
-		Settings->ApplyResolutionSettings(false);
-		Settings->SaveSettings();
+		const UGameUserSettings* Settings = GEngine->GetGameUserSettings();
+		Video.bFull = Settings->GetFullscreenMode() != EWindowMode::Windowed;
+		Video.Size = Settings->GetFullscreenMode() == EWindowMode::WindowedFullscreen ? Settings->GetDesktopResolution() : Settings->GetScreenResolution();
 	}
+	return Video;
+}
+
+void FMdlSettings::ApplyVideo(const FMdlVideo& Video)
+{
+	if (!CanChangeWindow())
+	{
+		return;
+	}
+	UGameUserSettings* Settings = GEngine->GetGameUserSettings();
+	// 모니터와 같은 크기면 창 전환이 빠른 테두리 없는 화면을 사용
+	const bool bNative = Video.Size == Settings->GetDesktopResolution();
+	Settings->SetScreenResolution(Video.Size);
+	Settings->SetFullscreenMode(!Video.bFull ? EWindowMode::Windowed : bNative ? EWindowMode::WindowedFullscreen : EWindowMode::Fullscreen);
+	Settings->ApplyResolutionSettings(false);
+	Settings->ConfirmVideoMode();
+	Settings->SaveSettings();
+}
+
+TArray<FIntPoint> FMdlSettings::GetSizes()
+{
+	TArray<FIntPoint> Found;
+	UKismetSystemLibrary::GetSupportedFullscreenResolutions(Found);
+	TArray<FIntPoint> Sizes;
+	for (const FIntPoint& Size : Found)
+	{
+		if (Size.X >= 1280 && Size.Y >= 720)
+		{
+			Sizes.AddUnique(Size);
+		}
+	}
+	Sizes.AddUnique(GetVideo().Size);
+	Sizes.Sort([](const FIntPoint& A, const FIntPoint& B) { return A.X != B.X ? A.X < B.X : A.Y < B.Y; });
+	return Sizes;
 }

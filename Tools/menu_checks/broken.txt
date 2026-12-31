@@ -1,0 +1,38 @@
+# 1번은 본 파일만, 3번은 모두 깨진 상태에서 시작. 설정은 settings_kill.txt로 바꾸고 강제로 끝낸 값
+wait 3
+expect music=0.21 cam=1.70
+click continue
+wait 1
+expect [1 state=2
+expect [2 state=1
+expect [3 state=3
+shot broken
+click slot3
+wait 1
+expect screen=Title menu=SlotsLoad ask=0
+click slot1
+wait 4
+expect screen=None menu=None ask=0 paused=0 slot=1 stage=2
+key Escape
+wait 1
+click title
+wait 4
+expect [1 state=1
+click continue
+wait 1
+click slot2
+wait 4
+expect slot=2 stage=1
+key Escape
+wait 1
+click title
+wait 4
+click new
+wait 1
+click slot3
+wait 1
+expect ask=1
+shot ask_broken
+click yes
+wait 4
+expect slot=3 stage=1 left=120

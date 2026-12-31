@@ -1,13 +1,20 @@
 #include "MdlGameMode.h"
 
 #include "Components/AudioComponent.h"
+#include "Camera/CameraComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Texture2D.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "ImageUtils.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetRenderingLibrary.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "MdlDrawerCabinet.h"
+#include "MdlGameInstance.h"
 #include "MdlHouse.h"
 #include "MdlHud.h"
 #include "MdlMusic.h"
@@ -15,13 +22,17 @@
 #include "MdlSaveGame.h"
 #include "MdlSettings.h"
 #include "MdlShowcase.h"
+#include "MdlViewRange.h"
 #include "MdlWorkbenchPawn.h"
 #include "MdlWorkbenchSet.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Sound/SoundBase.h"
+#include "TextureResource.h"
 #include "UnrealClient.h"
+#include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMdl, Log, All);
 
@@ -32,6 +43,12 @@ namespace
 	constexpr float LightNotes[] = { 0.f, 2.f, 4.f, 7.f, 9.f, 12.f, 14.f };
 	constexpr float SorterFlight = 0.8f;
 	const FVector ShowcaseLocation(4000.0, 0.0, 0.0);
+	/** 저장 칸이 생기기 전의 파일 이름 */
+	const TCHAR* const OldSaveName = TEXT("Minidelier");
+	/** 서랍이 닫히지 않아도 저장하는 간격(초) */
+	constexpr float AutosaveSeconds = 60.f;
+	constexpr int32 PictureWidth = 320;
+	constexpr int32 PictureHeight = 180;
 }
 
 #if !UE_BUILD_SHIPPING
@@ -79,6 +96,18 @@ namespace
 			}
 		}));
 
+	FAutoConsoleCommandWithWorldAndArgs CloseCommand(
+		TEXT("Mdl.CloseScreen"),
+		TEXT("열린 엽서나 선물의 버튼을 누름"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			const APlayerController* Controller = GetMode(World) ? World->GetFirstPlayerController() : nullptr;
+			if (const AMdlHud* Hud = Controller ? Cast<AMdlHud>(Controller->GetHUD()) : nullptr)
+			{
+				Hud->ClickContinue();
+			}
+		}));
+
 	FAutoConsoleCommandWithWorldAndArgs ResetCommand(
 		TEXT("Mdl.Reset"),
 		TEXT("저장을 지우고 처음부터 시작"),
@@ -95,6 +124,8 @@ namespace
 AMdlGameMode::AMdlGameMode()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	// 멈춘 동안에도 배경음악 크기를 바꿀 수 있게 함
+	PrimaryActorTick.bTickEvenWhenPaused = true;
 	DefaultPawnClass = AMdlWorkbenchPawn::StaticClass();
 	HUDClass = AMdlHud::StaticClass();
 }
@@ -127,7 +158,7 @@ void AMdlGameMode::StartPlay()
 		static bool bFresh = FParse::Param(CommandLine, TEXT("MdlFresh"));
 		if (bFresh)
 		{
-			UGameplayStatics::DeleteGameInSlot(SaveSlot, 0);
+			FMdlSaveStore::Delete(SaveSlot);
 			FParse::Value(CommandLine, TEXT("MdlStage="), StartStage);
 			bFresh = false;
 		}
@@ -139,9 +170,37 @@ void AMdlGameMode::StartPlay()
 		SaveSlot.Reset();
 		FParse::Value(CommandLine, TEXT("MdlStage="), StartStage);
 	}
+	bTitleShot = FParse::Param(CommandLine, TEXT("MdlTitleShot"));
+	if (bTitleShot)
+	{
+		FParse::Value(CommandLine, TEXT("MdlStage="), StartStage);
+	}
 #endif
 
-	const UMdlSaveGame* Save = SaveSlot.IsEmpty() ? nullptr : Cast<UMdlSaveGame>(UGameplayStatics::LoadGameFromSlot(SaveSlot, 0));
+	UMdlGameInstance* Flow = GetFlow();
+	const bool bDirect = bAutoRun || bTitleShot || BenchParts > 0;
+	EMdlSaveState SaveState = EMdlSaveState::Empty;
+	const UMdlSaveGame* Save = nullptr;
+	if (!bDirect)
+	{
+		if (Flow->ActiveSlot == INDEX_NONE)
+		{
+			StartTitle();
+			return;
+		}
+		SaveSlot = FMdlSaveStore::GetSlotName(Flow->ActiveSlot);
+	}
+	if (!SaveSlot.IsEmpty())
+	{
+		Save = LoadSave(SaveSlot, SaveState);
+	}
+	if (!bDirect && !Save && !Flow->bNewGame)
+	{
+		// 읽을 수 없는 저장 위에 새로 시작하지 않음
+		SaveSlot.Reset();
+		StartTitle();
+		return;
+	}
 	if (Save)
 	{
 		StageIndex = FMath::Max(0, Database.Stages.IndexOfByPredicate([Save](const FMdlStageDef& Def) { return Def.Id == Save->StageId; }));
@@ -185,6 +244,9 @@ void AMdlGameMode::StartPlay()
 		Save->Read(Database, Stage, Session, Upgrades);
 		UE_LOG(LogMdl, Display, TEXT("이어 하기: 스테이지 %d, 남은 %d, 코인 %d"), Stage.Number, Session.GetRemaining(), Session.GetCoins());
 	}
+	SavedRemaining = Session.GetRemaining();
+	TotalSeconds = Save ? Save->TotalSeconds : 0.f;
+	Picture = Save ? Save->Picture : TArray<uint8>();
 	ApplyUpgrades();
 #if !UE_BUILD_SHIPPING
 	int32 TestHand = 0;
@@ -227,10 +289,7 @@ void AMdlGameMode::StartPlay()
 	}
 	for (const FString& Name : SoundNames)
 	{
-		if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/Audio/sfx_%s.sfx_%s"), *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet))
-		{
-			Sounds.Add(FName(*Name), Sound);
-		}
+		LoadSound(Name);
 	}
 
 	UWorld* World = GetWorld();
@@ -250,9 +309,22 @@ void AMdlGameMode::StartPlay()
 	Cabinet->OnDrawerClosed.AddUObject(this, &AMdlGameMode::HandleDrawerClosed);
 	House = World->SpawnActor<AMdlHouse>(FVector(Stage.HouseLocation, 0.0), FRotator::ZeroRotator);
 	House->Build(Kinds, Database.Houses.FindChecked(Stage.Id));
-	House->Restore(DoneKinds, Session.GetHouseStep());
+	int32 HouseStep = Session.GetHouseStep();
+#if !UE_BUILD_SHIPPING
+	if (bTitleShot)
+	{
+		// 부품이 남아 있어도 집은 완성한 모습으로
+		HouseStep = Session.GetHouseSteps();
+		DoneKinds.Reset();
+		for (int32 Kind = 0; Kind < Kinds.Num(); ++Kind)
+		{
+			DoneKinds.Add(Kind);
+		}
+	}
+#endif
+	House->Restore(DoneKinds, HouseStep);
 	bFinished = bTourDone = Session.IsStageComplete();
-	HouseLight = bFinished ? 1.f : 0.f;
+	HouseLight = bFinished || bTitleShot ? 1.f : 0.f;
 	House->SetLight(HouseLight);
 	Bench->SetEvening(HouseLight);
 	TrayProp = AddProp(TEXT("tool_tray"), GetTrayLocation());
@@ -271,7 +343,7 @@ void AMdlGameMode::StartPlay()
 	bReady = true;
 
 	// 엽서를 도입하기 전 저장은 진행한 흔적이 있으면 본 것으로 처리
-	bIntroSeen = BenchParts > 0 || (Save && (Save->bIntroSeen || Session.GetRemaining() < Session.GetTotal()));
+	bIntroSeen = BenchParts > 0 || bTitleShot || (Save && (Save->bIntroSeen || Session.GetRemaining() < Session.GetTotal()));
 	if (bIntroSeen)
 	{
 		BeginPlayStage();
@@ -287,6 +359,306 @@ void AMdlGameMode::StartPlay()
 		// 움직이기 전의 더미는 보이지 않음. BeginPlay가 틱을 다시 켜므로 그 뒤에 끔
 		Pile->SetActorTickEnabled(false);
 	}
+	if (!bDirect)
+	{
+		if (Flow->bNewGame)
+		{
+			SaveProgress();
+			if (!FMdlSettings::IsHelpSeen())
+			{
+				// 바로 멈추면 카메라가 자리를 잡기 전의 화면이 보임
+				FTimerHandle Timer;
+				GetWorldTimerManager().SetTimer(Timer, FTimerDelegate::CreateWeakLambda(this, [this]()
+				{
+					if (Menus.IsEmpty())
+					{
+						bFirstHelp = true;
+						OpenMenu(EMdlMenu::Help);
+					}
+				}), 0.3f, false);
+			}
+		}
+		Flow->bNewGame = false;
+	}
+}
+
+void AMdlGameMode::StartTitle()
+{
+	GetFlow()->ActiveSlot = INDEX_NONE;
+	GetFlow()->bNewGame = false;
+	if (FMdlSaveStore::MoveOld(OldSaveName, FMdlSaveStore::GetSlotName(0)))
+	{
+		UE_LOG(LogMdl, Display, TEXT("기존 저장을 1번 칸으로 옮김"));
+	}
+	RefreshSlots();
+	Screen = EMdlScreen::Title;
+	for (const TCHAR* Name : { TEXT("postcard"), TEXT("step"), TEXT("buy"), TEXT("drop") })
+	{
+		LoadSound(Name);
+	}
+	Music = NewObject<UMdlMusic>(this);
+	Music->Start(0);
+	Super::StartPlay();
+}
+
+void AMdlGameMode::LoadSound(const FString& Name)
+{
+	if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/Audio/sfx_%s.sfx_%s"), *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		Sounds.Add(FName(*Name), Sound);
+	}
+}
+
+UMdlGameInstance* AMdlGameMode::GetFlow() const
+{
+	return CastChecked<UMdlGameInstance>(GetGameInstance());
+}
+
+UMdlSaveGame* AMdlGameMode::LoadSave(const FString& Name, EMdlSaveState& OutState) const
+{
+	UMdlSaveGame* Save = FMdlSaveStore::Load(Name, OutState);
+	if (Save && !Database.Stages.ContainsByPredicate([Save](const FMdlStageDef& Def) { return Def.Id == Save->StageId; }))
+	{
+		OutState = EMdlSaveState::Broken;
+		return nullptr;
+	}
+	return Save;
+}
+
+void AMdlGameMode::RefreshSlots()
+{
+	SlotPictures.Init(nullptr, FMdlSaveStore::NumSlots);
+	for (int32 Slot = 0; Slot < FMdlSaveStore::NumSlots; ++Slot)
+	{
+		FMdlSlotInfo& Info = SlotInfos[Slot] = FMdlSlotInfo();
+		const UMdlSaveGame* Save = LoadSave(FMdlSaveStore::GetSlotName(Slot), Info.State);
+		if (!Save)
+		{
+			continue;
+		}
+		const FMdlStageDef& Stage = *Database.Stages.FindByPredicate([Save](const FMdlStageDef& Def) { return Def.Id == Save->StageId; });
+		Info.StageId = Stage.Id;
+		Info.StageNumber = Stage.Number;
+		Info.StageName = FMdlStrings::Get(Stage.NameKey);
+		Info.Total = Stage.GetTotal();
+		Info.Remaining = Info.Total;
+		for (int32 Kind = 0; Kind < Stage.PartIds.Num(); ++Kind)
+		{
+			Info.Remaining -= FMath::Clamp(Save->Deposited.FindRef(Stage.PartIds[Kind]), 0, Stage.Counts[Kind]);
+		}
+		Info.Seconds = Save->TotalSeconds;
+		Info.SavedAt = Save->SavedAt;
+		if (!Save->Picture.IsEmpty() && FApp::CanEverRender())
+		{
+			SlotPictures[Slot] = FImageUtils::ImportBufferAsTexture2D(Save->Picture);
+		}
+	}
+	++MenuVersion;
+}
+
+int32 AMdlGameMode::GetActiveSlot() const
+{
+	return GetFlow()->ActiveSlot;
+}
+
+bool AMdlGameMode::CanContinue() const
+{
+	for (const FMdlSlotInfo& Info : SlotInfos)
+	{
+		if (Info.CanLoad())
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void AMdlGameMode::OpenMenu(EMdlMenu Menu)
+{
+	if (!bReady && !IsTitle())
+	{
+		return;
+	}
+	if (Menu == EMdlMenu::Pause)
+	{
+		TakePicture();
+	}
+	if (Menu == EMdlMenu::SlotsNew || Menu == EMdlMenu::SlotsLoad || Menu == EMdlMenu::SlotsSave)
+	{
+		RefreshSlots();
+	}
+	Notice = FText::GetEmpty();
+	Menus.Add(Menu);
+	++MenuVersion;
+	UpdatePaused();
+}
+
+void AMdlGameMode::BackMenu()
+{
+	if (Menus.IsEmpty())
+	{
+		return;
+	}
+	if (GetMenu() == EMdlMenu::Help && bFirstHelp)
+	{
+		bFirstHelp = false;
+		FMdlSettings::SetHelpSeen(true);
+		FMdlSettings::Save();
+	}
+	Notice = FText::GetEmpty();
+	Menus.Pop();
+	++MenuVersion;
+	UpdatePaused();
+}
+
+void AMdlGameMode::UpdatePaused()
+{
+	if (!IsTitle())
+	{
+		UGameplayStatics::SetGamePaused(this, !Menus.IsEmpty());
+	}
+}
+
+void AMdlGameMode::OpenAsk(const FText& Text, const FText& Yes, TFunction<void()> OnYes)
+{
+	Ask = FMdlAsk{ Text, Yes, MoveTemp(OnYes) };
+	++MenuVersion;
+}
+
+void AMdlGameMode::AnswerAsk(bool bYes)
+{
+	if (Ask.IsSet())
+	{
+		const TFunction<void()> OnYes = MoveTemp(Ask->OnYes);
+		Ask.Reset();
+		++MenuVersion;
+		if (bYes)
+		{
+			OnYes();
+		}
+	}
+}
+
+void AMdlGameMode::ClickSlot(int32 Slot)
+{
+	const FMdlSlotInfo& Info = SlotInfos[Slot];
+	const FText Number = FText::AsNumber(Slot + 1);
+	if (GetMenu() == EMdlMenu::SlotsLoad)
+	{
+		if (Info.CanLoad())
+		{
+			StartSlot(Slot, false);
+		}
+	}
+	else if (GetMenu() == EMdlMenu::SlotsNew)
+	{
+		if (Info.State == EMdlSaveState::Empty)
+		{
+			StartSlot(Slot, true);
+		}
+		else
+		{
+			OpenAsk(FText::Format(FMdlStrings::Get(TEXT("ask.new")), Number), FMdlStrings::Get(TEXT("ask.new_yes")), [this, Slot]() { StartSlot(Slot, true); });
+		}
+	}
+	else if (GetMenu() == EMdlMenu::SlotsSave)
+	{
+		// 지금 하고 있는 칸은 같은 진행이라 묻지 않음
+		if (Info.State == EMdlSaveState::Empty || Slot == GetActiveSlot())
+		{
+			SaveToSlot(Slot);
+		}
+		else
+		{
+			OpenAsk(FText::Format(FMdlStrings::Get(TEXT("ask.save")), Number), FMdlStrings::Get(TEXT("ask.save_yes")), [this, Slot]() { SaveToSlot(Slot); });
+		}
+	}
+}
+
+void AMdlGameMode::ClickDeleteSlot(int32 Slot)
+{
+	if (SlotInfos[Slot].State == EMdlSaveState::Empty)
+	{
+		return;
+	}
+	OpenAsk(FText::Format(FMdlStrings::Get(TEXT("ask.delete")), FText::AsNumber(Slot + 1)), FMdlStrings::Get(TEXT("ask.delete_yes")), [this, Slot]()
+	{
+		FMdlSaveStore::Delete(FMdlSaveStore::GetSlotName(Slot));
+		PlaySfx(TEXT("drop"));
+		RefreshSlots();
+	});
+}
+
+void AMdlGameMode::StartSlot(int32 Slot, bool bNew)
+{
+	const FString Name = FMdlSaveStore::GetSlotName(Slot);
+	if (bNew)
+	{
+		FMdlSaveStore::Delete(Name);
+	}
+	GetFlow()->ActiveSlot = Slot;
+	GetFlow()->bNewGame = bNew;
+	Reload();
+}
+
+void AMdlGameMode::SaveToSlot(int32 Slot)
+{
+	const bool bSaved = SaveTo(FMdlSaveStore::GetSlotName(Slot));
+	RefreshSlots();
+	Notice = bSaved ? FText::Format(FMdlStrings::Get(TEXT("save.done")), FText::AsNumber(Slot + 1)) : FMdlStrings::Get(TEXT("save.failed"));
+	PlaySfx(bSaved ? TEXT("step") : TEXT("wrong"));
+}
+
+void AMdlGameMode::GoToTitle()
+{
+	if (!SaveProgress())
+	{
+		// 저장하지 못한 채로 떠나지 않음
+		Notice = FMdlStrings::Get(TEXT("save.failed"));
+		++MenuVersion;
+		return;
+	}
+	GetFlow()->ActiveSlot = INDEX_NONE;
+	Reload();
+}
+
+void AMdlGameMode::TakePicture()
+{
+	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	const UCameraComponent* Camera = Controller && Controller->GetPawn() ? Controller->GetPawn()->FindComponentByClass<UCameraComponent>() : nullptr;
+	if (!bReady || !Camera || !FApp::CanEverRender())
+	{
+		return;
+	}
+	UTextureRenderTarget2D* Target = UKismetRenderingLibrary::CreateRenderTarget2D(this, PictureWidth, PictureHeight, RTF_RGBA8_SRGB);
+	USceneCaptureComponent2D* Capture = NewObject<USceneCaptureComponent2D>(this);
+	Capture->bCaptureEveryFrame = false;
+	Capture->bCaptureOnMovement = false;
+	Capture->CaptureSource = SCS_FinalColorLDR;
+	Capture->TextureTarget = Target;
+	Capture->PostProcessSettings = Camera->PostProcessSettings;
+	Capture->FOVAngle = FMdlViewRange::BaseFieldOfView;
+	Capture->SetWorldTransform(Camera->GetComponentTransform());
+	Capture->RegisterComponent();
+	Capture->CaptureScene();
+	TArray<FColor> Pixels;
+	FTextureRenderTargetResource* Resource = Target->GameThread_GetRenderTargetResource();
+	if (Resource && Resource->ReadPixels(Pixels) && Pixels.Num() == PictureWidth * PictureHeight)
+	{
+		for (FColor& Pixel : Pixels)
+		{
+			// 읽은 값은 밝기 변환이 한 번 더 들어 있어 되돌림
+			Pixel = FLinearColor(Pixel).ToFColor(false);
+			Pixel.A = 255;
+		}
+		TArray64<uint8> Packed;
+		if (FImageUtils::CompressImage(Packed, TEXT("jpg"), FImageView(Pixels.GetData(), PictureWidth, PictureHeight), 88))
+		{
+			Picture = TArray<uint8>(Packed.GetData(), static_cast<int32>(Packed.Num()));
+		}
+	}
+	Capture->DestroyComponent();
+	UKismetRenderingLibrary::ReleaseRenderTarget2D(Target);
 }
 
 void AMdlGameMode::EndPlay(const EEndPlayReason::Type Reason)
@@ -336,7 +708,7 @@ void AMdlGameMode::CloseScreen()
 
 void AMdlGameMode::OpenShowcase()
 {
-	if (!bFinished || Screen != EMdlScreen::None)
+	if (!bFinished || IsScreenOpen())
 	{
 		return;
 	}
@@ -348,7 +720,7 @@ void AMdlGameMode::OpenShowcase()
 
 void AMdlGameMode::LeaveShowcase()
 {
-	if (Screen != EMdlScreen::Showcase)
+	if (Screen != EMdlScreen::Showcase || !Menus.IsEmpty())
 	{
 		return;
 	}
@@ -365,7 +737,7 @@ void AMdlGameMode::LeaveShowcase()
 
 void AMdlGameMode::SetShopOpen(bool bOpen)
 {
-	if (bReady && Screen == (bOpen ? EMdlScreen::None : EMdlScreen::Shop))
+	if (bReady && Menus.IsEmpty() && Screen == (bOpen ? EMdlScreen::None : EMdlScreen::Shop))
 	{
 		Screen = bOpen ? EMdlScreen::Shop : EMdlScreen::None;
 	}
@@ -378,17 +750,21 @@ FVector2D AMdlGameMode::GetTableHalf() const
 
 void AMdlGameMode::TogglePause()
 {
-	if (!bReady)
+	if (Ask.IsSet())
 	{
-		return;
+		AnswerAsk(false);
 	}
-	if (Screen == EMdlScreen::None)
+	else if (!Menus.IsEmpty())
 	{
-		Screen = EMdlScreen::Pause;
+		BackMenu();
 	}
-	else if (Screen == EMdlScreen::Pause || Screen == EMdlScreen::Shop)
+	else if (Screen == EMdlScreen::Shop)
 	{
 		Screen = EMdlScreen::None;
+	}
+	else if (bReady)
+	{
+		OpenMenu(EMdlMenu::Pause);
 	}
 }
 
@@ -575,27 +951,37 @@ void AMdlGameMode::SetToolLevel(FName Id, int32 Level)
 }
 #endif
 
-void AMdlGameMode::SaveProgress(int32 NextStage)
+bool AMdlGameMode::SaveProgress(int32 NextStage)
 {
-	if (!bReady || SaveSlot.IsEmpty())
+	AutosaveTime = 0.f;
+	SavedRemaining = Session.GetRemaining();
+	return SaveTo(SaveSlot, NextStage);
+}
+
+bool AMdlGameMode::SaveTo(const FString& Name, int32 NextStage)
+{
+	if (!bReady || Name.IsEmpty())
 	{
-		return;
+		return false;
 	}
 	UMdlSaveGame* Save = NewObject<UMdlSaveGame>();
 	Save->Write(GetStage(), Session, Upgrades);
 	Save->bIntroSeen = bIntroSeen;
 	Save->ActiveSeconds = Pace.GetActiveSeconds();
+	Save->TotalSeconds = TotalSeconds;
+	Save->SavedAt = FDateTime::Now();
+	Save->Picture = Picture;
 	if (NextStage != INDEX_NONE)
 	{
 		Save->StageId = Database.Stages[NextStage].Id;
 		Save->Deposited.Reset();
 		Save->bIntroSeen = false;
 		Save->ActiveSeconds = 0.f;
+		Save->Picture.Reset();
 	}
-	if (!UGameplayStatics::SaveGameToSlot(Save, SaveSlot, 0))
-	{
-		UE_LOG(LogMdl, Error, TEXT("저장 실패"));
-	}
+	const bool bSaved = FMdlSaveStore::Save(Name, *Save);
+	UE_CLOG(!bSaved, LogMdl, Error, TEXT("저장 실패: %s"), *Name);
+	return bSaved;
 }
 
 void AMdlGameMode::GoToStage(int32 Index)
@@ -609,7 +995,8 @@ void AMdlGameMode::GoToStage(int32 Index)
 
 void AMdlGameMode::ResetProgress()
 {
-	UGameplayStatics::DeleteGameInSlot(SaveSlot, 0);
+	FMdlSaveStore::Delete(SaveSlot);
+	GetFlow()->bNewGame = true;
 	Reload();
 }
 
@@ -626,6 +1013,20 @@ void AMdlGameMode::Reload()
 void AMdlGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (IsTitle())
+	{
+		Music->Tick(DeltaSeconds, 0.3f);
+		return;
+	}
+	if (bReady && !IsScreenOpen())
+	{
+		TotalSeconds += DeltaSeconds;
+		AutosaveTime += DeltaSeconds;
+		if (AutosaveTime > AutosaveSeconds && SavedRemaining != Session.GetRemaining())
+		{
+			SaveProgress();
+		}
+	}
 	if (bReady && !IsScreenOpen() && !Session.IsStageComplete())
 	{
 		Pace.Tick(DeltaSeconds, bActed);
@@ -638,7 +1039,7 @@ void AMdlGameMode::Tick(float DeltaSeconds)
 		{
 			TickSorter(DeltaSeconds);
 		}
-		TickHouseLight(DeltaSeconds);
+		TickHouseLight(Menus.IsEmpty() ? DeltaSeconds : 0.f);
 		Music->Tick(DeltaSeconds, bFinished ? 1.f : static_cast<float>(Session.GetHouseStep()) / Session.GetHouseSteps());
 	}
 	if (bReady && Benchmark.IsRunning())
@@ -646,6 +1047,17 @@ void AMdlGameMode::Tick(float DeltaSeconds)
 		Benchmark.Tick(*this);
 	}
 #if !UE_BUILD_SHIPPING
+	if (bTitleShot && GetWorld()->GetTimeSeconds() > (AutoTourShots == 0 ? 10.f : 12.f))
+	{
+		if (AutoTourShots++ == 0)
+		{
+			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("AutoRun/title_shot.png"), false, false);
+		}
+		else
+		{
+			FPlatformMisc::RequestExit(false);
+		}
+	}
 	if (bReady && bAutoRun)
 	{
 		TickAutoRun();
@@ -654,9 +1066,27 @@ void AMdlGameMode::Tick(float DeltaSeconds)
 }
 
 #if !UE_BUILD_SHIPPING
+FString AMdlGameMode::DescribeState() const
+{
+	static const TCHAR* const ScreenNames[] = { TEXT("None"), TEXT("Title"), TEXT("Postcard"), TEXT("Gift"), TEXT("Shop"), TEXT("Showcase"), TEXT("Ending") };
+	static const TCHAR* const MenuNames[] = { TEXT("None"), TEXT("Pause"), TEXT("SlotsNew"), TEXT("SlotsLoad"), TEXT("SlotsSave"), TEXT("Settings"), TEXT("Help") };
+	FString Text = FString::Printf(TEXT("screen=%s menu=%s ask=%d paused=%d slot=%d"), ScreenNames[static_cast<int32>(Screen)], MenuNames[static_cast<int32>(GetMenu())], Ask.IsSet(), UGameplayStatics::IsGamePaused(this), GetActiveSlot() + 1);
+	if (bReady)
+	{
+		Text += FString::Printf(TEXT(" stage=%d left=%d held=%d play=%.1f notice=%s"), GetStage().Number, Session.GetRemaining(), Session.GetHeldCount(), TotalSeconds, *Notice.ToString());
+	}
+	for (int32 Slot = 0; Slot < FMdlSaveStore::NumSlots; ++Slot)
+	{
+		const FMdlSlotInfo& Info = SlotInfos[Slot];
+		Text += FString::Printf(TEXT(" [%d state=%d stage=%d left=%d sec=%.0f pic=%d]"), Slot + 1, static_cast<int32>(Info.State), Info.StageNumber, Info.Remaining, Info.Seconds, SlotPictures.IsValidIndex(Slot) && SlotPictures[Slot] != nullptr);
+	}
+	return Text + FString::Printf(TEXT(" vol=%.2f music=%.2f cam=%.2f"), FMdlSettings::GetVolume(), FMdlSettings::GetMusicVolume(), FMdlSettings::GetCameraSpeed());
+}
+
 void AMdlGameMode::TickAutoRun()
 {
-	const float Now = GetWorld()->GetTimeSeconds();
+	// 메뉴가 게임을 멈춰도 점검은 이어짐
+	const float Now = static_cast<float>(UGameplayStatics::GetUnpausedTimeSeconds(this));
 	const int32 Number = GetStage().Number;
 	const auto Shoot = [this, Number](const FString& Name)
 	{

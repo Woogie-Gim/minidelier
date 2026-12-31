@@ -35,4 +35,12 @@ public:
 	/** 이 스테이지에서 조작한 시간(초) */
 	UPROPERTY()
 	float ActiveSeconds = 0.f;
+	/** 메뉴를 연 시간을 뺀 전체 플레이 시간(초) */
+	UPROPERTY()
+	float TotalSeconds = 0.f;
+	UPROPERTY()
+	FDateTime SavedAt;
+	/** 저장 칸에 보여 줄 작은 그림(JPG). 없으면 엽서 그림을 사용 */
+	UPROPERTY()
+	TArray<uint8> Picture;
 };

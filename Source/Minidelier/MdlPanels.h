@@ -11,6 +11,16 @@ namespace MdlUi
 	TSharedRef<STextBlock> MakeText(int32 Size, TAttribute<FText> Text, TAttribute<FSlateColor> Color = FSlateColor(FLinearColor::White));
 	/** 포커스를 가져가지 않고 누르는 순간 반응하는 버튼 */
 	TSharedRef<SWidget> MakeButton(TAttribute<FText> Text, TFunction<void()> OnClick);
+	/** 화면 전체를 덮어 뒤쪽 클릭을 막고 가운데에 종이 한 장을 놓음 */
+	TSharedRef<SWidget> MakeSheet(const FLinearColor& Color, float Width, TSharedRef<SWidget> Content);
+	/** 실제 마우스와 같은 길로 누름. 자동 점검용 */
+	void SendClick(const FVector2D& At);
+	/** 점검에서 이름으로 누를 수 있게 표시 */
+	TSharedRef<SWidget> Tag(FName Name, TSharedRef<SWidget> Widget);
+#if !UE_BUILD_SHIPPING
+	/** Side는 0이 왼쪽 끝, 1이 오른쪽 끝 */
+	bool ClickTagged(FName Name, float Side = 0.5f);
+#endif
 	FVector2D GetCenter(const SWidget& Widget);
 	/** 그림이 없으면 빈 칸 */
 	TSharedRef<SWidget> MakeImage(const FString& Name, const FVector2D& Size);
@@ -40,15 +50,6 @@ public:
 
 private:
 	TSharedPtr<SWidget> Button;
-};
-
-/** 일시정지와 설정 */
-class SMdlPause : public SCompoundWidget
-{
-public:
-	SLATE_BEGIN_ARGS(SMdlPause) {}
-	SLATE_END_ARGS()
-	void Construct(const FArguments& Args, AMdlGameMode* InMode);
 };
 
 /** 엔딩의 마지막 엽서 */

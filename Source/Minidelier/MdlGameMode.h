@@ -5,6 +5,7 @@
 #include "MdlBenchmark.h"
 #include "MdlData.h"
 #include "MdlPace.h"
+#include "MdlSaveStore.h"
 #include "MdlSortSession.h"
 #include "MdlUpgrades.h"
 #include "MdlGameMode.generated.h"
@@ -15,6 +16,9 @@ class AMdlPartPile;
 class AMdlShowcase;
 class AMdlWorkbenchSet;
 class UMdlMusic;
+class UMdlGameInstance;
+class UMdlSaveGame;
+class UTexture2D;
 class UStaticMeshComponent;
 class USoundBase;
 
@@ -22,14 +26,50 @@ class USoundBase;
 enum class EMdlScreen : uint8
 {
 	None,
+	/** 메인 화면. 스테이지를 만들지 않은 상태 */
+	Title,
 	Postcard,
 	Gift,
 	Shop,
-	Pause,
 	/** 진열장을 보는 중. 클릭하면 넘어감 */
 	Showcase,
 	/** 엔딩의 마지막 엽서 */
 	Ending
+};
+
+/** 메인 화면이나 게임 위에 겹쳐 여는 메뉴. 열려 있으면 게임이 멈춤 */
+enum class EMdlMenu : uint8
+{
+	None,
+	Pause,
+	SlotsNew,
+	SlotsLoad,
+	SlotsSave,
+	Settings,
+	Help
+};
+
+/** 되돌릴 수 없는 일을 하기 전에 묻는 창 */
+struct FMdlAsk
+{
+	FText Text;
+	FText Yes;
+	TFunction<void()> OnYes;
+};
+
+/** 저장 칸 하나에 보여 줄 내용 */
+struct FMdlSlotInfo
+{
+	EMdlSaveState State = EMdlSaveState::Empty;
+	FName StageId;
+	int32 StageNumber = 0;
+	FText StageName;
+	int32 Remaining = 0;
+	int32 Total = 0;
+	float Seconds = 0.f;
+	FDateTime SavedAt;
+
+	bool CanLoad() const { return State == EMdlSaveState::Ok || State == EMdlSaveState::Recovered; }
 };
 
 /** 스테이지를 만들고 규칙과 화면을 연결 */
@@ -89,9 +129,34 @@ public:
 	bool BuyTool(FName Id);
 	void SetShopOpen(bool bOpen);
 	bool IsShopOpen() const { return Screen == EMdlScreen::Shop; }
+	/** Esc. 맨 위에 열린 것부터 닫고, 열린 것이 없으면 일시정지 */
 	void TogglePause();
 	EMdlScreen GetScreen() const { return Screen; }
-	bool IsScreenOpen() const { return Screen != EMdlScreen::None; }
+	/** 메뉴를 포함해 무엇이든 게임을 덮고 있는지 */
+	bool IsScreenOpen() const { return Screen != EMdlScreen::None || !Menus.IsEmpty(); }
+
+	bool IsTitle() const { return Screen == EMdlScreen::Title; }
+	EMdlMenu GetMenu() const { return Menus.IsEmpty() ? EMdlMenu::None : Menus.Last(); }
+	void OpenMenu(EMdlMenu Menu);
+	/** 한 단계 앞 메뉴로 */
+	void BackMenu();
+	const FMdlAsk* GetAsk() const { return Ask.IsSet() ? &Ask.GetValue() : nullptr; }
+	void AnswerAsk(bool bYes);
+	const FMdlSlotInfo& GetSlotInfo(int32 Slot) const { return SlotInfos[Slot]; }
+	/** 저장한 그림이 없으면 nullptr */
+	UTexture2D* GetSlotPicture(int32 Slot) const { return SlotPictures[Slot]; }
+	int32 GetActiveSlot() const;
+	bool CanContinue() const;
+	void ClickSlot(int32 Slot);
+	void ClickDeleteSlot(int32 Slot);
+	/** 저장 결과처럼 메뉴에 잠깐 알릴 말 */
+	const FText& GetNotice() const { return Notice; }
+	/** 메뉴를 다시 그려야 할 때마다 커짐 */
+	int32 GetMenuVersion() const { return MenuVersion; }
+	/** 처음 새 게임을 시작할 때 저절로 뜬 게임 방법인지 */
+	bool IsFirstHelp() const { return bFirstHelp; }
+	/** 저장하고 메인 화면으로 */
+	void GoToTitle();
 	/** 엽서 다음은 선물, 그다음은 부품 쏟기로 이어짐 */
 	void CloseScreen();
 	/** 이 스테이지에서 새로 열린 도구. 첫 스테이지는 없음 */
@@ -107,6 +172,10 @@ public:
 	void ResetProgress();
 #if !UE_BUILD_SHIPPING
 	void SetToolLevel(FName Id, int32 Level);
+	/** 점검 기록에 남길 지금 상태 */
+	FString DescribeState() const;
+	/** 메인 화면 배경을 찍는 중. 화면 글자를 숨김 */
+	bool IsTitleShot() const { return bTitleShot; }
 #endif
 
 	void PlaySfx(FName Name, float Pitch = 1.f, float Volume = 1.f) const;
@@ -115,8 +184,22 @@ private:
 	float GetToolValue(FName Id) const;
 	void ApplyUpgrades();
 	void BeginPlayStage();
-	void SaveProgress(int32 NextStage = INDEX_NONE);
+	bool SaveProgress(int32 NextStage = INDEX_NONE);
+	bool SaveTo(const FString& Name, int32 NextStage = INDEX_NONE);
 	void Reload();
+	void StartTitle();
+	void LoadSound(const FString& Name);
+	/** 저장을 읽음. 모르는 스테이지면 깨진 것으로 처리 */
+	UMdlSaveGame* LoadSave(const FString& Name, EMdlSaveState& OutState) const;
+	void RefreshSlots();
+	void StartSlot(int32 Slot, bool bNew);
+	void SaveToSlot(int32 Slot);
+	void OpenAsk(const FText& Text, const FText& Yes, TFunction<void()> OnYes);
+	/** 메뉴가 열려 있으면 월드를 멈춤 */
+	void UpdatePaused();
+	/** 저장 칸에 보여 줄 지금 화면을 작게 찍음 */
+	void TakePicture();
+	UMdlGameInstance* GetFlow() const;
 	void HandleDrawerClosed(int32 Kind);
 	void HandlePartPlaced(int32 Order);
 	void HandleStepFinished(int32 Step);
@@ -155,8 +238,22 @@ private:
 	TArray<FMdlPartDef> Kinds;
 	FMdlUpgrades Upgrades;
 	int32 StageIndex = 0;
-	/** 비어 있으면 저장하지 않음 */
-	FString SaveSlot = TEXT("Minidelier");
+	/** 저장 파일 이름. 비어 있으면 저장하지 않음 */
+	FString SaveSlot;
+	TArray<EMdlMenu> Menus;
+	TOptional<FMdlAsk> Ask;
+	FText Notice;
+	int32 MenuVersion = 0;
+	bool bFirstHelp = false;
+	FMdlSlotInfo SlotInfos[FMdlSaveStore::NumSlots];
+	UPROPERTY()
+	TArray<TObjectPtr<UTexture2D>> SlotPictures;
+	TArray<uint8> Picture;
+	/** 이 저장의 전체 플레이 시간 */
+	float TotalSeconds = 0.f;
+	float AutosaveTime = 0.f;
+	int32 SavedRemaining = 0;
+	bool bTitleShot = false;
 	EMdlScreen Screen = EMdlScreen::None;
 	FMdlPace Pace;
 	bool bIntroSeen = false;

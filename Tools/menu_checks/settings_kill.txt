@@ -1,0 +1,9 @@
+# 설정을 바꾼 뒤 끝나지 않고 기다림. 밖에서 강제로 끝내고 broken.txt에서 값을 확인
+wait 3
+click settings
+wait 1
+click music 0.25
+click volume 0.8
+click camera 0.75
+expect music=0.21 cam=1.70
+wait 600

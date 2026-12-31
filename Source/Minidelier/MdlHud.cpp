@@ -2,8 +2,8 @@
 
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
-#include "Framework/Application/SlateApplication.h"
 #include "MdlGameMode.h"
+#include "MdlMenu.h"
 #include "MdlPanels.h"
 #include "MdlShowcase.h"
 #include "MdlShop.h"
@@ -11,6 +11,7 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Engine/UserInterfaceSettings.h"
 #include "Widgets/Layout/SDPIScaler.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
@@ -28,18 +29,6 @@ namespace
 			.ShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.6f))
 			.Text(MoveTemp(Text));
 	}
-
-	void SendClick(const FVector2D& At)
-	{
-		FSlateApplication& Slate = FSlateApplication::Get();
-		const auto MakeEvent = [&At](const TSet<FKey>& Pressed)
-		{
-			return FPointerEvent(0, At, At, Pressed, EKeys::LeftMouseButton, 0.f, FModifierKeysState());
-		};
-		Slate.ProcessMouseMoveEvent(MakeEvent({}));
-		Slate.ProcessMouseButtonDownEvent(nullptr, MakeEvent({ EKeys::LeftMouseButton }));
-		Slate.ProcessMouseButtonUpEvent(MakeEvent({}));
-	}
 }
 
 void AMdlHud::BeginPlay()
@@ -48,7 +37,7 @@ void AMdlHud::BeginPlay()
 
 	AMdlGameMode* GameMode = GetWorld()->GetAuthGameMode<AMdlGameMode>();
 	UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
-	if (!GameMode || !GameMode->IsReady() || !Viewport)
+	if (!GameMode || (!GameMode->IsReady() && !GameMode->IsTitle()) || !Viewport)
 	{
 		return;
 	}
@@ -56,6 +45,29 @@ void AMdlHud::BeginPlay()
 	const TWeakObjectPtr<AMdlGameMode> WeakMode(GameMode);
 	const TWeakObjectPtr<AMdlHud> WeakHud(this);
 	const TWeakObjectPtr<UGameViewportClient> WeakViewport(Viewport);
+	// 1080 높이를 기준으로 그리고, 좁은 화면에서는 가로에 맞춤
+	const TAttribute<float> Scale = TAttribute<float>::CreateLambda([WeakViewport]()
+	{
+		FVector2D Size(1920.0, 1080.0);
+		if (WeakViewport.IsValid())
+		{
+			WeakViewport->GetViewportSize(Size);
+		}
+		// 엔진이 화면 전체에 곱하는 배율은 빼고 계산
+		const float Engine = GetDefault<UUserInterfaceSettings>()->GetDPIScaleBasedOnSize(FIntPoint(FMath::RoundToInt32(Size.X), FMath::RoundToInt32(Size.Y)));
+		return FMath::Max(0.4f, static_cast<float>(FMath::Min(Size.Y / 1080.0, Size.X / 1600.0))) / FMath::Max(0.1f, Engine);
+	});
+	if (GameMode->IsTitle())
+	{
+		Root = SNew(SDPIScaler)
+			.Visibility(EVisibility::SelfHitTestInvisible)
+			.DPIScale(Scale)
+			[
+				SNew(SMdlMenu, GameMode)
+			];
+		Viewport->AddViewportWidgetContent(Root.ToSharedRef());
+		return;
+	}
 	const auto Number = [WeakMode](const TCHAR* Key, TFunction<int32(const FMdlSortSession&)> Read)
 	{
 		return TAttribute<FText>::CreateLambda([WeakMode, Format = FMdlStrings::Get(Key), Read]()
@@ -86,15 +98,7 @@ void AMdlHud::BeginPlay()
 	LastCoins = GameMode->GetSession().GetCoins();
 	Root = SNew(SDPIScaler)
 		.Visibility(EVisibility::SelfHitTestInvisible)
-		.DPIScale_Lambda([WeakViewport]()
-		{
-			FVector2D Size(1920.0, 1080.0);
-			if (WeakViewport.IsValid())
-			{
-				WeakViewport->GetViewportSize(Size);
-			}
-			return FMath::Max(0.4f, static_cast<float>(Size.Y / 1080.0));
-		})
+		.DPIScale(Scale)
 		[
 			SNew(SOverlay)
 			.Visibility(EVisibility::SelfHitTestInvisible)
@@ -184,11 +188,6 @@ void AMdlHud::BeginPlay()
 				SAssignNew(Gift, SMdlGift, GameMode)
 				.Visibility(ShowOn(EMdlScreen::Gift))
 			]
-			+ SOverlay::Slot()
-			[
-				SNew(SMdlPause, GameMode)
-				.Visibility(ShowOn(EMdlScreen::Pause))
-			]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 40.f)
 			[
 				// 진열장에서는 화면 어디든 클릭할 수 있게 안내만 띄움
@@ -207,6 +206,10 @@ void AMdlHud::BeginPlay()
 			[
 				SNew(SMdlEnding, GameMode)
 				.Visibility(ShowOn(EMdlScreen::Ending))
+			]
+			+ SOverlay::Slot()
+			[
+				SNew(SMdlMenu, GameMode)
 			]
 		];
 	Viewport->AddViewportWidgetContent(Root.ToSharedRef());
@@ -234,7 +237,7 @@ void AMdlHud::ClickOpenButton() const
 	if (OpenButton.IsValid())
 	{
 		const FGeometry& Geometry = OpenButton->GetTickSpaceGeometry();
-		SendClick(FVector2D(Geometry.LocalToAbsolute(Geometry.GetLocalSize() * 0.5f)));
+		MdlUi::SendClick(FVector2D(Geometry.LocalToAbsolute(Geometry.GetLocalSize() * 0.5f)));
 	}
 }
 
@@ -242,7 +245,7 @@ void AMdlHud::ClickShopButton(int32 Index) const
 {
 	if (Shop.IsValid())
 	{
-		SendClick(Shop->GetButtonCenter(Index));
+		MdlUi::SendClick(Shop->GetButtonCenter(Index));
 	}
 }
 
@@ -251,11 +254,11 @@ void AMdlHud::ClickContinue() const
 	const AMdlGameMode* GameMode = GetWorld()->GetAuthGameMode<AMdlGameMode>();
 	if (Postcard.IsValid() && GameMode->GetScreen() == EMdlScreen::Postcard)
 	{
-		SendClick(Postcard->GetButtonCenter());
+		MdlUi::SendClick(Postcard->GetButtonCenter());
 	}
 	else if (Gift.IsValid() && GameMode->GetScreen() == EMdlScreen::Gift)
 	{
-		SendClick(Gift->GetButtonCenter());
+		MdlUi::SendClick(Gift->GetButtonCenter());
 	}
 }
 

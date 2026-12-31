@@ -119,9 +119,6 @@ gift.need_tool,{0} {1}단계를 사면 무료로 받아요
 gift.magnet,집은 부품 주변의 같은 종류를 함께 끌어와요
 gift.magnifier,손에 든 것과 같은 종류가 빛나요
 pause.title,잠시 쉬는 중
-pause.volume,효과음 {0}%
-pause.fullscreen,전체 화면으로 바꾸기
-pause.windowed,창 화면으로 바꾸기
 pause.resume,계속하기
 pause.quit,저장하고 끝내기
 shop.max,모두 강화했어요
@@ -136,7 +133,6 @@ shop.effect.autosorter,1분에 정리하는 수
 shop.value.autosorter,{0}개
 gift.tray,여러 종류를 섞어 들고 트레이를 클릭하면 알맞은 서랍으로 나눠 넣어요. 표지판과 유리는 직접 넣어요
 gift.autosorter,작업하는 동안 부품을 스스로 정리해요. 표지판과 유리는 직접 넣어요
-pause.music,배경음악 {0}%
 ending.title,새 엽서가 도착했어요
 ending.letter,마지막 집은 제가 언젠가 살고 싶었던 곳입니다. 이름을 적지 않았는데도 끝까지 지어 주셨네요. 진열장에 불이 모두 켜진 것을 멀리서 보았습니다. 이제 이 공방은 온전히 당신의 것입니다. 곧 새 주문이 도착할 거예요. 전 주인 드림.
 ending.thanks,끝까지 함께해 주셔서 고마워요
@@ -144,3 +140,76 @@ ending.stay,진열장 더 보기
 ending.reset,처음부터 다시 시작하기
 ending.reset_sure,저장이 지워져요. 한 번 더 클릭하면 시작해요
 showcase.letter,새 엽서가 도착했어요. 클릭하면 열어 봐요
+pause.save,저장
+pause.title_screen,메인 화면으로
+title.name,Minidelier
+title.sub,작은 부품을 정리해 집을 지어요
+title.new,새 게임
+title.continue,이어하기
+title.settings,설정
+title.help,게임 방법
+title.quit,종료
+menu.back,뒤로
+menu.cancel,취소
+slots.new,새 게임을 시작할 칸을 고르세요
+slots.load,이어할 칸을 고르세요
+slots.save,저장할 칸을 고르세요
+slots.auto,고른 칸에 자동으로 저장돼요
+slots.save_note,자동 저장은 지금 칸에 계속돼요. 다른 칸에 저장하면 복사본이 남아요
+slots.number,{0}번 칸
+slots.current,{0}번 칸 (지금 칸)
+slots.empty,비어 있어요
+slots.broken,읽을 수 없는 저장이에요
+slots.recovered,파일이 깨져 바로 앞 저장을 불러왔어요
+slots.stage,{0}. {1}
+slots.left,남은 부품 {0} / {1}
+slots.done,집을 완성했어요
+slots.time,플레이 {0}시간 {1}분
+slots.minutes,플레이 {0}분
+slots.saved,저장 {0}
+slots.delete,삭제
+ask.new,{0}번 칸의 저장이 지워지고 처음부터 시작해요
+ask.new_yes,지우고 새로 시작
+ask.save,{0}번 칸의 저장을 지금 진행으로 덮어써요
+ask.save_yes,덮어쓰기
+ask.delete,{0}번 칸의 저장을 지워요. 되돌릴 수 없어요
+ask.delete_yes,지우기
+save.done,{0}번 칸에 저장했어요
+save.failed,저장하지 못했어요. 디스크에 남은 공간이 있는지 확인해 주세요
+settings.title,설정
+settings.music,배경음악
+settings.volume,효과음
+settings.camera,카메라 이동 속도
+settings.percent,{0}%
+settings.screen,화면
+settings.full,전체 화면
+settings.window,창 화면
+settings.size,해상도
+settings.size_value,{0} x {1}
+settings.apply,화면 설정 적용
+settings.editor,화면 설정은 에디터 밖에서 바꿀 수 있어요
+help.title,게임 방법
+help.about,작업대에 쏟아진 부품을 같은 종류끼리 서랍에 넣어요.\n\n한 종류를 모두 넣으면 서랍이 닫히고 그 부품들이 날아가 집이 지어져요.\n\n부품 1개를 맞게 넣을 때마다 코인 1개를 받아요. 코인으로 도구를 강화하면 더 빨리 정리할 수 있어요.\n\n틀린 서랍에 넣으면 부품이 튕겨 나올 뿐이에요. 감점도 제한 시간도 없으니 천천히 즐기세요.
+help.key.click,왼쪽 클릭
+help.do.click,부품 집기 / 서랍에 넣기
+help.key.cancel,든 채 빈 곳 클릭
+help.do.cancel,집기 취소. 원래 자리로 돌아가요
+help.key.drag,왼쪽 누른 채 이동
+help.do.drag,같은 종류 이어서 집기 (여러 개 들 수 있을 때)
+help.key.right,오른쪽 클릭
+help.do.right,손에 든 부품 내려놓기
+help.key.flip,F
+help.do.flip,든 부품 뒤집어 보기
+help.key.move,W A S D
+help.do.move,시야 이동
+help.key.zoom,휠
+help.do.zoom,확대 / 축소
+help.key.turn,휠 버튼 드래그
+help.do.turn,좌우로 돌려 보기
+help.key.home,Space
+help.do.home,기본 시점으로
+help.key.shop,Tab
+help.do.shop,도구 강화
+help.key.menu,Esc
+help.do.menu,메뉴 열기 / 닫기
+help.start,시작하기

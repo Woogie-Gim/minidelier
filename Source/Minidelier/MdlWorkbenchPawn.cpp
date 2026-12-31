@@ -13,6 +13,7 @@
 #include "MdlGameMode.h"
 #include "MdlHouse.h"
 #include "MdlPartPile.h"
+#include "MdlSettings.h"
 #include "MdlShowcase.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -63,7 +64,7 @@ AMdlWorkbenchPawn::AMdlWorkbenchPawn()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(RootComponent);
-	Camera->SetFieldOfView(35.f);
+	Camera->SetFieldOfView(FMdlViewRange::BaseFieldOfView);
 	Camera->bUsePawnControlRotation = false;
 
 	// 노출 고정
@@ -103,6 +104,9 @@ void AMdlWorkbenchPawn::BeginPlay()
 		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 		PlayerController->SetInputMode(Mode);
 	}
+	// 화면 비율에 따른 시야각은 UpdateFieldOfView에서만 정함
+	Camera->bOverrideAspectRatioAxisConstraint = true;
+	Camera->SetAspectRatioAxisConstraint(AspectRatio_MaintainXFOV);
 	UpdateCamera(0.f);
 }
 
@@ -120,10 +124,10 @@ void AMdlWorkbenchPawn::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::Tab, IE_Pressed, this, &AMdlWorkbenchPawn::ToggleShop);
 	Input->BindKey(EKeys::F, IE_Pressed, this, &AMdlWorkbenchPawn::FlipHeld);
 	Input->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AMdlWorkbenchPawn::ResetView);
-	Input->BindKey(EKeys::Escape, IE_Pressed, this, &AMdlWorkbenchPawn::TogglePause);
+	Input->BindKey(EKeys::Escape, IE_Pressed, this, &AMdlWorkbenchPawn::TogglePause).bExecuteWhenPaused = true;
 #if WITH_EDITOR
 	// 에디터에서는 Esc가 플레이를 끝냄
-	Input->BindKey(EKeys::P, IE_Pressed, this, &AMdlWorkbenchPawn::TogglePause);
+	Input->BindKey(EKeys::P, IE_Pressed, this, &AMdlWorkbenchPawn::TogglePause).bExecuteWhenPaused = true;
 #endif
 }
 
@@ -373,7 +377,7 @@ void AMdlWorkbenchPawn::UpdatePan(float DeltaSeconds)
 		return;
 	}
 	ViewSpeed = 12.f;
-	const FVector2D Step = FMdlViewRange::GetStep(Input, ViewYaw, DistanceTarget, FMath::Min(DeltaSeconds, 0.1f));
+	const FVector2D Step = FMdlViewRange::GetStep(Input, ViewYaw, DistanceTarget, FMath::Min(DeltaSeconds, 0.1f) * FMdlSettings::GetCameraSpeed());
 	FocusTarget = FVector(ViewRange.Clamp(FVector2D(FocusTarget) + Step, DistanceTarget), 0.0);
 	GameMode->NotifyAction();
 }
@@ -468,7 +472,7 @@ void AMdlWorkbenchPawn::UpdateTour(float DeltaSeconds)
 	const AMdlHouse& House = *GameMode->GetHouse();
 	const double Pitch = FMath::DegreesToRadians(-TourPitch);
 	const double HalfTall = House.GetRadius() * FMath::Sin(Pitch) + House.GetHeight() * 0.5 * FMath::Cos(Pitch);
-	const double HalfAngle = FMath::Tan(FMath::DegreesToRadians(Camera->FieldOfView * 0.5));
+	const double HalfAngle = FMath::Tan(FMath::DegreesToRadians(FMdlViewRange::BaseFieldOfView * 0.5));
 	FocusTarget = House.GetActorLocation() + FVector(0.0, 0.0, House.GetHeight() * 0.42);
 	DistanceTarget = static_cast<float>(FMath::Max(HalfTall / (HalfAngle * 9.0 / 16.0), House.GetRadius() / HalfAngle) * 1.12);
 	ViewPitchTarget = TourPitch;
@@ -486,8 +490,40 @@ void AMdlWorkbenchPawn::EndTour()
 	GameMode->SetTourDone();
 }
 
+void AMdlWorkbenchPawn::UpdateFieldOfView()
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	int32 Wide = 0;
+	int32 Tall = 0;
+	if (PlayerController)
+	{
+		PlayerController->GetViewportSize(Wide, Tall);
+	}
+	if (Wide > 0 && Tall > 0)
+	{
+		Camera->SetFieldOfView(FMdlViewRange::GetFieldOfView(static_cast<double>(Wide) / Tall));
+	}
+}
+
 void AMdlWorkbenchPawn::UpdateCamera(float DeltaSeconds)
 {
+	UpdateFieldOfView();
+#if !UE_BUILD_SHIPPING
+	// 메인 화면 배경을 찍을 자리. -MdlCam=x/y/z/위아래/좌우/시야각/초점 거리
+	FString Spot;
+	TArray<FString> Values;
+	if (GameMode && GameMode->IsTitleShot() && FParse::Value(FCommandLine::Get(), TEXT("MdlCam="), Spot) && Spot.ParseIntoArray(Values, TEXT("/")) == 7)
+	{
+		const auto At = [&Values](int32 Index) { return FCString::Atof(*Values[Index]); };
+		Camera->SetFieldOfView(At(5));
+		FPostProcessSettings& Post = Camera->PostProcessSettings;
+		Post.bOverride_DepthOfFieldFocalDistance = Post.bOverride_DepthOfFieldFstop = true;
+		Post.DepthOfFieldFocalDistance = At(6);
+		Post.DepthOfFieldFstop = 1.2f;
+		Camera->SetWorldLocationAndRotation(FVector(At(0), At(1), At(2)), FRotator(At(3), At(4), 0.f));
+		return;
+	}
+#endif
 	if (GameMode && (GameMode->GetScreen() == EMdlScreen::Showcase || GameMode->GetScreen() == EMdlScreen::Ending))
 	{
 		// 진열장은 천천히 다가가며 봄

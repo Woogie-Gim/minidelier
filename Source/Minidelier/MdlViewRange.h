@@ -8,6 +8,8 @@ struct FMdlStageDef;
 struct MINIDELIER_API FMdlViewRange
 {
 	static constexpr float NearDistance = 130.f;
+	/** 16:9 화면의 가로 시야각 */
+	static constexpr float BaseFieldOfView = 35.f;
 
 	/** 기본 시점의 초점 */
 	FVector2D Home = FVector2D::ZeroVector;
@@ -17,6 +19,8 @@ struct MINIDELIER_API FMdlViewRange
 
 	void Setup(const FMdlStageDef& Stage, double HouseRadius);
 	FVector2D Clamp(const FVector2D& Focus, float Distance) const;
+	/** 16:9보다 넓은 화면은 위아래가 잘리지 않게 옆으로 더 보여 줌 */
+	static float GetFieldOfView(double Aspect);
 	/** 화면 기준 앞과 오른쪽 입력을 작업대 위의 이동으로 바꿈. 멀리 볼수록 빠름 */
 	static FVector2D GetStep(const FVector2D& Input, float Yaw, float Distance, float DeltaSeconds);
 };

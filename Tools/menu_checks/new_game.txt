@@ -1,0 +1,81 @@
+# 메인 화면, 설정, 새 게임, 멈춤. 칸이 생기기 전의 저장이 하나 있는 상태에서 시작
+wait 3
+expect screen=Title menu=None
+shot title
+# 이어하기
+click continue
+wait 1
+expect menu=SlotsLoad
+expect [1 state=1
+expect [2 state=0
+shot slots_load
+# 빈 칸은 눌러도 아무 일 없음
+click slot2
+expect screen=Title menu=SlotsLoad
+key Escape
+expect menu=None
+click help
+wait 1
+expect menu=Help
+shot help
+click back
+# 설정
+click settings
+wait 1
+click music 0.25
+click volume 0.8
+click camera 0.75
+expect vol=0.
+shot settings
+key Escape
+expect screen=Title menu=None
+# 새 게임. 처음이라 게임 방법이 먼저
+click new
+wait 1
+shot slots_new
+click slot2
+wait 5
+expect screen=Postcard menu=Help ask=0 paused=1 slot=2
+shot help_first
+click back
+wait 1
+expect screen=Postcard menu=None ask=0 paused=0
+shot postcard
+key Escape
+wait 1
+expect screen=Postcard menu=Pause
+key Escape
+cmd Mdl.Stage 1
+wait 5
+# 엽서를 닫고 진행. 화면 가운데 아래 버튼은 자동 진행이 누르는 길과 같음
+cmd Mdl.CloseScreen
+wait 4
+cmd Mdl.Auto 1
+wait 12
+cmd Mdl.Auto 0
+wait 1
+expect screen=None menu=None ask=0 paused=0
+# 멈춘 동안 시간과 조작이 멈춤
+key Escape
+wait 1
+expect menu=Pause ask=0 paused=1
+shot pause
+wait 3
+down W
+wait 1
+up W
+key Tab
+key F
+key SpaceBar
+expect screen=None menu=Pause
+click resume
+wait 1
+expect screen=None menu=None ask=0 paused=0
+shot game
+key Tab
+wait 1
+expect screen=Shop
+shot shop
+key Escape
+wait 1
+expect screen=None menu=None

@@ -9,10 +9,14 @@
 #include "Kismet/GameplayStatics.h"
 #include "MdlPartPile.h"
 #include "MdlSaveGame.h"
+#include "MdlSaveStore.h"
+#include "MdlSettings.h"
 #include "MdlSortSession.h"
 #include "MdlUpgrades.h"
 #include "MdlViewRange.h"
 #include "Misc/AutomationTest.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -404,6 +408,153 @@ bool FMdlSaveTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlSaveStoreTest, "Minidelier.SaveStore", TestFlags)
+bool FMdlSaveStoreTest::RunTest(const FString& Parameters)
+{
+	AddExpectedMessagePlain(TEXT("저장 파일을 읽지 못함"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 0);
+	const FString Name = TEXT("MdlTest_A");
+	const FString Other = TEXT("MdlTest_B");
+	const FString Old = TEXT("MdlTest_Old");
+	const auto Clean = [&]()
+	{
+		for (const FString& Each : { Name, Other, Old })
+		{
+			FMdlSaveStore::Delete(Each);
+		}
+	};
+	const auto Make = [](int32 Coins)
+	{
+		UMdlSaveGame* Game = NewObject<UMdlSaveGame>();
+		Game->StageId = TEXT("country_cabin");
+		Game->Deposited.Add(TEXT("brick_red"), 7);
+		Game->ToolLevels.Add(TEXT("palm"), 1);
+		Game->Coins = Coins;
+		Game->ActiveSeconds = 90.f;
+		Game->TotalSeconds = 4000.f;
+		Game->SavedAt = FDateTime(2026, 12, 31, 19, 41);
+		Game->Picture = { 1, 2, 3, 250 };
+		return Game;
+	};
+	EMdlSaveState State = EMdlSaveState::Ok;
+	Clean();
+	TestNull(TEXT("빈 칸"), FMdlSaveStore::Load(Name, State));
+	TestTrue(TEXT("빈 칸 상태"), State == EMdlSaveState::Empty);
+
+	// 적은 그대로 돌아오고 다른 칸은 그대로
+	TestTrue(TEXT("저장"), FMdlSaveStore::Save(Name, *Make(10)));
+	TestTrue(TEXT("다른 칸 저장"), FMdlSaveStore::Save(Other, *Make(99)));
+	const UMdlSaveGame* Loaded = FMdlSaveStore::Load(Name, State);
+	if (!TestNotNull(TEXT("불러오기"), Loaded))
+	{
+		return false;
+	}
+	TestTrue(TEXT("정상 상태"), State == EMdlSaveState::Ok);
+	TestEqual(TEXT("스테이지"), Loaded->StageId, FName(TEXT("country_cabin")));
+	TestEqual(TEXT("수량"), Loaded->Deposited.FindRef(TEXT("brick_red")), 7);
+	TestEqual(TEXT("도구"), Loaded->ToolLevels.FindRef(TEXT("palm")), 1);
+	TestEqual(TEXT("코인"), Loaded->Coins, 10);
+	TestEqual(TEXT("플레이 시간"), Loaded->TotalSeconds, 4000.f);
+	TestTrue(TEXT("저장 시각"), Loaded->SavedAt == FDateTime(2026, 12, 31, 19, 41));
+	TestTrue(TEXT("그림"), Loaded->Picture == TArray<uint8>({ 1, 2, 3, 250 }));
+
+	// 어디가 깨져도 멈추지 않고 앞 저장으로 돌아감
+	TestTrue(TEXT("두 번째 저장"), FMdlSaveStore::Save(Name, *Make(20)));
+	const FString Path = FMdlSaveStore::GetPath(Name);
+	TArray<uint8> Good;
+	FFileHelper::LoadFileToArray(Good, *Path);
+	for (int32 At = 0; At < Good.Num(); At += 13)
+	{
+		TArray<uint8> Bad = Good;
+		Bad[At] ^= 0x5A;
+		FFileHelper::SaveArrayToFile(Bad, *Path);
+		Loaded = FMdlSaveStore::Load(Name, State);
+		TestTrue(FString::Printf(TEXT("%d번째 값이 바뀐 파일"), At), Loaded && Loaded->Coins == 10 && State == EMdlSaveState::Recovered);
+		Bad = TArray<uint8>(Good.GetData(), At);
+		FFileHelper::SaveArrayToFile(Bad, *Path);
+		Loaded = FMdlSaveStore::Load(Name, State);
+		TestTrue(FString::Printf(TEXT("%d에서 잘린 파일"), At), Loaded && Loaded->Coins == 10 && State == EMdlSaveState::Recovered);
+	}
+	// 깨진 파일 위에 저장해도 멀쩡한 앞 저장을 버리지 않음
+	TestTrue(TEXT("깨진 뒤 저장"), FMdlSaveStore::Save(Name, *Make(30)));
+	Loaded = FMdlSaveStore::Load(Name, State);
+	TestTrue(TEXT("새 저장"), Loaded && Loaded->Coins == 30 && State == EMdlSaveState::Ok);
+	FFileHelper::SaveStringToFile(TEXT("broken"), *Path);
+	Loaded = FMdlSaveStore::Load(Name, State);
+	TestTrue(TEXT("앞 저장이 남음"), Loaded && Loaded->Coins == 10);
+	FFileHelper::SaveStringToFile(TEXT("broken"), *(Path + TEXT(".bak")));
+	TestNull(TEXT("둘 다 깨짐"), FMdlSaveStore::Load(Name, State));
+	TestTrue(TEXT("깨진 상태"), State == EMdlSaveState::Broken);
+	Loaded = FMdlSaveStore::Load(Other, State);
+	TestTrue(TEXT("다른 칸은 그대로"), Loaded && Loaded->Coins == 99 && State == EMdlSaveState::Ok);
+	FMdlSaveStore::Delete(Name);
+	FMdlSaveStore::Load(Name, State);
+	TestTrue(TEXT("삭제"), State == EMdlSaveState::Empty);
+
+	// 칸이 생기기 전의 저장
+	UMdlSaveGame* Before = Make(55);
+	Before->SavedAt = FDateTime();
+	Before->TotalSeconds = 0.f;
+	Before->Picture.Reset();
+	TArray<uint8> Raw;
+	UGameplayStatics::SaveGameToMemory(Before, Raw);
+	FFileHelper::SaveArrayToFile(Raw, *FMdlSaveStore::GetPath(Old));
+	TestFalse(TEXT("쓰고 있는 칸으로는 옮기지 않음"), FMdlSaveStore::MoveOld(Old, Other));
+	TestTrue(TEXT("빈 칸으로 옮김"), FMdlSaveStore::MoveOld(Old, Name));
+	Loaded = FMdlSaveStore::Load(Name, State);
+	TestTrue(TEXT("옮긴 저장"), Loaded && Loaded->Coins == 55 && State == EMdlSaveState::Ok);
+	TestTrue(TEXT("옮긴 저장의 시간"), Loaded && Loaded->TotalSeconds == 90.f && (FDateTime::Now() - Loaded->SavedAt).GetDuration() < FTimespan::FromMinutes(5));
+	FMdlSaveStore::Load(Old, State);
+	TestTrue(TEXT("옛 자리는 비움"), State == EMdlSaveState::Empty);
+	TestFalse(TEXT("두 번 옮기지 않음"), FMdlSaveStore::MoveOld(Old, Name));
+	for (int32 Size = 0; Size < Raw.Num(); Size += 7)
+	{
+		FFileHelper::SaveArrayToFile(TArray<uint8>(Raw.GetData(), Size), *Path);
+		TestNull(FString::Printf(TEXT("%d에서 잘린 옛 저장"), Size), FMdlSaveStore::Load(Name, State));
+	}
+	Clean();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlSettingsTest, "Minidelier.Settings", TestFlags)
+bool FMdlSettingsTest::RunTest(const FString& Parameters)
+{
+	FMdlSettings::Load();
+	const float Before[] = { FMdlSettings::GetVolume(), FMdlSettings::GetMusicVolume(), FMdlSettings::GetCameraSpeed() };
+	const bool bSeen = FMdlSettings::IsHelpSeen();
+	const auto Set = [](float Volume, float Music, float Speed, bool bHelp)
+	{
+		FMdlSettings::SetVolume(Volume);
+		FMdlSettings::SetMusicVolume(Music);
+		FMdlSettings::SetCameraSpeed(Speed);
+		FMdlSettings::SetHelpSeen(bHelp);
+	};
+	Set(0.35f, 0.15f, 1.65f, true);
+	FMdlSettings::Save();
+	Set(1.f, 1.f, 1.f, false);
+	FMdlSettings::Load();
+	TestEqual(TEXT("효과음"), FMdlSettings::GetVolume(), 0.35f, 0.001f);
+	TestEqual(TEXT("배경음악"), FMdlSettings::GetMusicVolume(), 0.15f, 0.001f);
+	TestEqual(TEXT("카메라 속도"), FMdlSettings::GetCameraSpeed(), 1.65f, 0.001f);
+	TestTrue(TEXT("게임 방법을 본 기록"), FMdlSettings::IsHelpSeen());
+	// 쓰는 도중에 꺼져 파일이 깨지거나 없어져도 앞 설정을 읽음
+	Set(0.5f, 0.5f, 1.f, true);
+	FMdlSettings::Save();
+	const FString Path = FMdlSaveStore::GetPath(TEXT("MdlSettings"));
+	FFileHelper::SaveStringToFile(TEXT("broken"), *Path);
+	FMdlSettings::Load();
+	TestEqual(TEXT("깨진 뒤 효과음"), FMdlSettings::GetVolume(), 0.35f, 0.001f);
+	IFileManager::Get().Delete(*Path, false, false, true);
+	FMdlSettings::Load();
+	TestEqual(TEXT("없어진 뒤 카메라 속도"), FMdlSettings::GetCameraSpeed(), 1.65f, 0.001f);
+	Set(9.f, -9.f, 9.f, false);
+	TestEqual(TEXT("효과음 한계"), FMdlSettings::GetVolume(), 1.f);
+	TestEqual(TEXT("배경음악 한계"), FMdlSettings::GetMusicVolume(), 0.f);
+	TestEqual(TEXT("카메라 속도 한계"), FMdlSettings::GetCameraSpeed(), FMdlSettings::MaxCameraSpeed);
+	Set(Before[0], Before[1], Before[2], bSeen);
+	FMdlSettings::Save();
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlDesignDataTest, "Minidelier.DesignData", TestFlags)
 bool FMdlDesignDataTest::RunTest(const FString& Parameters)
 {
@@ -533,6 +684,11 @@ bool FMdlStringsTest::RunTest(const FString& Parameters)
 				}
 			}
 		}
+	}
+	for (const TCHAR* Key : { TEXT("title.name"), TEXT("title.new"), TEXT("title.continue"), TEXT("title.settings"), TEXT("title.help"), TEXT("title.quit"), TEXT("pause.resume"), TEXT("pause.save"),
+		TEXT("pause.title_screen"), TEXT("slots.new"), TEXT("slots.load"), TEXT("slots.save"), TEXT("ask.new"), TEXT("ask.save"), TEXT("ask.delete"), TEXT("save.failed"), TEXT("settings.size"), TEXT("help.about") })
+	{
+		TestTrue(Key, FMdlStrings::Contains(Key));
 	}
 	TestEqual(TEXT("없는 키는 그대로"), FMdlStrings::Get(TEXT("no.such.key")).ToString(), FString(TEXT("no.such.key")));
 	return true;
@@ -797,11 +953,16 @@ bool FMdlViewRangeTest::RunTest(const FString& Parameters)
 					// 끝까지 간 화면의 네 귀퉁이가 작업대 위인지
 					const FQuat View = FRotator(-60.f, Yaw, 0.f).Quaternion();
 					const FVector Eye = FVector(Focus, 0.0) - View.GetForwardVector() * Distance;
-					for (int32 Corner = 0; Corner < 4; ++Corner)
+					for (const double Aspect : { 16.0 / 10.0, 16.0 / 9.0, 21.0 / 9.0, 3440.0 / 1440.0 })
 					{
-						const FVector Dir = View.RotateVector(FVector(1.0, Corner % 2 ? HalfWide : -HalfWide, Corner / 2 ? HalfTall : -HalfTall));
-						const FVector Ground = Eye - Dir * (Eye.Z / Dir.Z);
-						Room = FMath::Min3(Room, Table.X - FMath::Abs(Ground.X), Table.Y - FMath::Abs(Ground.Y));
+						const double Wide = FMath::Tan(FMath::DegreesToRadians(FMdlViewRange::GetFieldOfView(Aspect) * 0.5));
+						const double Tall = Wide / Aspect;
+						for (int32 Corner = 0; Corner < 4; ++Corner)
+						{
+							const FVector Dir = View.RotateVector(FVector(1.0, Corner % 2 ? Wide : -Wide, Corner / 2 ? Tall : -Tall));
+							const FVector Ground = Eye - Dir * (Eye.Z / Dir.Z);
+							Room = FMath::Min3(Room, Table.X - FMath::Abs(Ground.X), Table.Y - FMath::Abs(Ground.Y));
+						}
 					}
 				}
 			}
@@ -833,6 +994,12 @@ bool FMdlViewRangeTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("%s 거리 %.0f의 뒷줄 글자"), *Stage.Id.ToString(), Distance), GetTop(Range.Clamp(FVector2D(1000.0, 0.0), Distance), Distance) > 150.0);
 		}
 	}
+	// 넓은 화면은 위아래가 그대로, 좁은 화면은 좌우가 그대로
+	for (const double Aspect : { 16.0 / 9.0, 21.0 / 9.0, 32.0 / 9.0 })
+	{
+		TestEqual(TEXT("넓은 화면의 위아래"), FMath::Tan(FMath::DegreesToRadians(FMdlViewRange::GetFieldOfView(Aspect) * 0.5)) / Aspect, HalfTall, 0.0001);
+	}
+	TestEqual(TEXT("좁은 화면의 좌우"), FMdlViewRange::GetFieldOfView(1.6), FMdlViewRange::BaseFieldOfView, 0.001f);
 	// 화면을 돌려도 W는 화면 위쪽
 	TestTrue(TEXT("회전한 이동"), FMdlViewRange::GetStep(FVector2D(1, 0), 45.f, 200.f, 0.1f).GetSafeNormal().Equals(FVector2D(1, 1).GetSafeNormal(), 0.001));
 	return true;

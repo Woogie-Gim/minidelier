@@ -1,0 +1,14 @@
+# 창과 전체 화면, 해상도 적용. 기본값은 전체 화면
+wait 3
+click settings
+wait 1
+click full_next
+click size_prev
+click apply
+wait 3
+shot video_window
+click size_next
+click full_next
+click apply
+wait 3
+shot video_full

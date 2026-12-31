@@ -42,3 +42,9 @@ FVector2D FMdlViewRange::GetStep(const FVector2D& Input, float Yaw, float Distan
 {
 	return Input.GetSafeNormal().GetRotated(Yaw) * (PanSpeed * Distance * DeltaSeconds);
 }
+
+float FMdlViewRange::GetFieldOfView(double Aspect)
+{
+	const double Half = FMath::Tan(FMath::DegreesToRadians(BaseFieldOfView * 0.5));
+	return static_cast<float>(FMath::RadiansToDegrees(2.0 * FMath::Atan(Half * FMath::Max(1.0, Aspect * 9.0 / 16.0))));
+}

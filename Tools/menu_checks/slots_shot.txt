@@ -1,0 +1,5 @@
+# 저장이 든 칸을 보여 주는 캡처
+wait 3
+click continue
+wait 1
+shot slots

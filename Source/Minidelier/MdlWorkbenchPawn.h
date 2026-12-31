@@ -71,6 +71,8 @@ private:
 	bool GetCursorRay(FVector& Origin, FVector& Dir) const;
 	bool GetRay(const FVector2D& Screen, FVector& Origin, FVector& Dir) const;
 	void UpdateCamera(float DeltaSeconds);
+	/** 화면 비율에 맞는 시야각 */
+	void UpdateFieldOfView();
 	/** 집이 완성되면 가까이 보여 주고 원래 시점으로 돌아옴 */
 	void UpdateTour(float DeltaSeconds);
 	void EndTour();
