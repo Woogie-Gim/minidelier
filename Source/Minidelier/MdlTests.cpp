@@ -1,7 +1,10 @@
 #include "Engine/Engine.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "MdlData.h"
 #include "MdlHeightField.h"
+#include "MdlHouse.h"
+#include "MdlHouseSettle.h"
 #include "MdlPace.h"
 #include "Kismet/GameplayStatics.h"
 #include "MdlPartPile.h"
@@ -105,7 +108,7 @@ bool FMdlPileRestoreTest::RunTest(const FString& Parameters)
 	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
 	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
 	AMdlPartPile* Pile = World->SpawnActor<AMdlPartPile>();
-	Pile->Build(Kinds, Stage.Counts, Stage.PileSeed);
+	Pile->Build(Kinds, Stage.Counts, Stage.PileSeed, Stage.PileCenter, Stage.PileHalf);
 
 	int32 Total = 0;
 	for (const int32 Count : Stage.Counts)
@@ -434,16 +437,34 @@ bool FMdlDesignDataTest::RunTest(const FString& Parameters)
 		Sum += Cost;
 	}
 	TestEqual(TEXT("전체 강화 비용"), Sum, 6200);
-	TestEqual(TEXT("스테이지 수"), Database.Stages.Num(), 2);
-	const FMdlStageDef& Cabin = Database.Stages[1];
-	int32 CabinParts = 0;
-	for (const int32 Count : Cabin.Counts)
+	// 기획서 스테이지 표와 대조
+	const TArray<TTuple<int32, int32, int32, float>> Stages = {
+		{ 120, 8, 4, 10.f }, { 360, 14, 8, 22.f }, { 600, 20, 8, 30.f }, { 900, 26, 8, 35.f }, { 1300, 32, 8, 38.f }, { 1900, 38, 8, 42.f }, { 2800, 46, 8, 48.f } };
+	if (!TestEqual(TEXT("스테이지 수"), Database.Stages.Num(), Stages.Num()))
 	{
-		CabinParts += Count;
+		return false;
 	}
-	TestEqual(TEXT("2스테이지 부품 수"), CabinParts, 360);
-	TestEqual(TEXT("2스테이지 종류 수"), Cabin.PartIds.Num(), 14);
-	TestEqual(TEXT("2스테이지 집 단계"), Cabin.HouseSteps, 8);
+	for (int32 Index = 0; Index < Stages.Num(); ++Index)
+	{
+		const FMdlStageDef& Stage = Database.Stages[Index];
+		const FString Name = Stage.Id.ToString();
+		TestEqual(*(Name + TEXT(" 부품 수")), Stage.GetTotal(), Stages[Index].Get<0>());
+		TestEqual(*(Name + TEXT(" 종류 수")), Stage.PartIds.Num(), Stages[Index].Get<1>());
+		TestEqual(*(Name + TEXT(" 집 단계")), Stage.HouseSteps, Stages[Index].Get<2>());
+		TestEqual(*(Name + TEXT(" 평균 시간")), Stage.AverageMinutes, Stages[Index].Get<3>());
+		// 짝은 바로 옆 서랍이고 같은 줄
+		const int32 Columns = FMath::DivideAndRoundUp(Stage.PartIds.Num(), Stage.CabinetRows);
+		for (int32 Kind = 0; Kind < Stage.PartIds.Num(); ++Kind)
+		{
+			const FName Pair = Database.FindPart(Stage.PartIds[Kind])->Pair;
+			const int32 Other = Pair.IsNone() ? INDEX_NONE : Stage.PartIds.Find(Pair);
+			if (Other != INDEX_NONE)
+			{
+				TestEqual(*(Name + TEXT(" 짝 서랍 간격")), FMath::Abs(Other - Kind), 1);
+				TestEqual(*(Name + TEXT(" 짝 서랍 줄")), Other / Columns, Kind / Columns);
+			}
+		}
+	}
 	TestEqual(TEXT("처음 드는 개수"), Database.GetBaseHandCapacity(), 1);
 	TestEqual(TEXT("처음 넣는 간격"), Database.GetBaseDepositInterval(), 0.35f);
 	return true;
@@ -513,6 +534,229 @@ bool FMdlStringsTest::RunTest(const FString& Parameters)
 		}
 	}
 	TestEqual(TEXT("없는 키는 그대로"), FMdlStrings::Get(TEXT("no.such.key")).ToString(), FString(TEXT("no.such.key")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlRulesTest, "Minidelier.SortSession.Rules", TestFlags)
+bool FMdlRulesTest::RunTest(const FString& Parameters)
+{
+	// 0과 1은 짝, 2와 3은 겉모습이 같은 표지판, 4는 보통 부품
+	TArray<FMdlKindRule> Rules;
+	Rules.SetNum(5);
+	Rules[0].Partner = 1;
+	Rules[1].Partner = 0;
+	Rules[2].LookGroup = Rules[3].LookGroup = 0;
+	Rules[2].bManual = Rules[3].bManual = true;
+	FMdlSortSession Session;
+	Session.Init({ 1, 2, 1, 1, 3 }, 4, 8, Rules);
+	constexpr int32 None = INDEX_NONE;
+
+	Session.TryPick(0);
+	TestTrue(TEXT("짝이 덜 찼으면 닫히지 않음"), Session.TryDeposit(0) == EMdlDepositResult::Correct);
+	TestTrue(TEXT("서랍은 가득 참"), Session.IsFull(0));
+	TestFalse(TEXT("완료는 아님"), Session.IsKindComplete(0));
+	TestEqual(TEXT("집으로 가지 않음"), Session.GetHouseStep(), 0);
+	Session.TryPick(1);
+	Session.TryPick(1);
+	TestTrue(TEXT("아직 하나 남음"), Session.TryDeposit(1) == EMdlDepositResult::Correct);
+	TestTrue(TEXT("둘 다 차면 함께 완료"), Session.TryDeposit(1) == EMdlDepositResult::KindCompleted);
+	TestTrue(TEXT("짝도 완료"), Session.IsKindComplete(0) && Session.IsKindComplete(1));
+	TestEqual(TEXT("두 종류가 함께 집으로"), Session.GetHouseStep(), 3);
+
+	Session.TryPick(2);
+	TestTrue(TEXT("겉모습이 같은 표지판을 누르면 취소하지 않음"), Session.GetClickAction(None, 3) == EMdlClickAction::Lookalike);
+	TestTrue(TEXT("다른 부품은 취소"), Session.GetClickAction(None, 4) == EMdlClickAction::Cancel);
+	TestTrue(TEXT("반대 표식 서랍은 오답"), Session.TryDeposit(3) == EMdlDepositResult::Wrong);
+
+	TestFalse(TEXT("기계는 표지판을 넣지 못함"), Session.CanAutoSort(2));
+	TestTrue(TEXT("기계 거절"), Session.AutoSort(2) == EMdlDepositResult::Ignored);
+	const int32 Coins = Session.GetCoins();
+	TestTrue(TEXT("기계가 보통 부품을 넣음"), Session.AutoSort(4) == EMdlDepositResult::Correct);
+	TestEqual(TEXT("기계도 코인 1개"), Session.GetCoins(), Coins + 1);
+	TestTrue(TEXT("수량 보존"), IsConserved(Session));
+
+	// 섞어 들기
+	FMdlSortSession Mixed;
+	Mixed.Init({ 3, 3, 3, 1 }, 5, 8, { FMdlKindRule(), FMdlKindRule(), FMdlKindRule(), Rules[2] });
+	TestTrue(TEXT("한 종류"), Mixed.TryPick(0));
+	TestFalse(TEXT("트레이가 없으면 섞지 못함"), Mixed.TryPick(1));
+	TestFalse(TEXT("트레이가 없으면 못 씀"), Mixed.CanUseTray());
+	Mixed.SetMixLimit(2);
+	TestTrue(TEXT("트레이가 있으면 섞음"), Mixed.TryPick(1) && Mixed.TryPick(1));
+	TestFalse(TEXT("종류 수 제한"), Mixed.TryPick(2));
+	TestFalse(TEXT("손으로 넣는 부품은 섞지 못함"), Mixed.TryPick(3));
+	TestEqual(TEXT("섞이면 한 종류로 보지 않음"), Mixed.GetHeldKind(), None);
+	TestTrue(TEXT("트레이 사용 가능"), Mixed.CanUseTray());
+	TestEqual(TEXT("맞는 것이 먼저"), Mixed.ChooseDeposit(1), 1);
+	TestTrue(TEXT("맞는 것부터 넣음"), Mixed.TryDeposit(1) == EMdlDepositResult::Correct);
+	TestEqual(TEXT("나머지는 손에"), Mixed.GetHeldCount(), 2);
+	TestTrue(TEXT("수량 보존"), IsConserved(Mixed));
+	Mixed.DropAll();
+	Mixed.TryPick(3);
+	TestFalse(TEXT("표지판은 트레이에 못 올림"), Mixed.CanUseTray());
+	TestFalse(TEXT("표지판을 들면 다른 부품을 못 섞음"), Mixed.TryPick(0));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlHouseSettleTest, "Minidelier.House.Settle", TestFlags)
+bool FMdlHouseSettleTest::RunTest(const FString& Parameters)
+{
+	// 기둥 위의 지붕. 기둥이 없으면 지붕이 바닥까지 내려옴
+	FMdlHouseDef Small;
+	const FVector Post(1.0, 1.0, 5.0);
+	const FVector Roof(6.0, 6.0, 1.0);
+	const double Top = FMdlHouseDef::BaseTop;
+	const TArray<TArray<FTransform>> Slots = {
+		{ FTransform(FVector(-2.0, 0.0, Top + 2.5)), FTransform(FVector(2.0, 0.0, Top + 2.5)) },
+		{ FTransform(FVector(0.0, 0.0, Top + 5.5)) } };
+	FMdlHouseSettle Settle;
+	Settle.Build({ Post, Roof }, Slots, Small);
+	Settle.Update({ 1 });
+	TestEqual(TEXT("기둥 없는 지붕"), Settle.GetDrop(1, 0), 5.0, 0.01);
+	Settle.Update({ 0 });
+	TestEqual(TEXT("기둥은 그대로"), Settle.GetDrop(0, 0), 0.0, 0.01);
+	Settle.Update({ 0, 1 });
+	TestEqual(TEXT("기둥이 오면 제자리"), Settle.GetDrop(1, 0), 0.0, 0.01);
+
+	FMdlDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("데이터 읽기"), Database.Load(Error)))
+	{
+		AddError(Error);
+		return false;
+	}
+	// 손으로 정했던 우물의 값과 대조
+	{
+		const FMdlStageDef& Stage = Database.Stages[0];
+		const FMdlHouseDef& House = Database.Houses.FindChecked(Stage.Id);
+		TArray<FVector> Sizes;
+		TArray<TArray<FTransform>> Places;
+		for (const FName PartId : Stage.PartIds)
+		{
+			Sizes.Add(Database.FindPart(PartId)->Size);
+			Places.Add(House.Parts.FindChecked(PartId));
+		}
+		const auto GetDrop = [&](const TCHAR* Part, std::initializer_list<const TCHAR*> With)
+		{
+			TSet<int32> Placed = { Stage.PartIds.Find(Part) };
+			for (const TCHAR* Other : With)
+			{
+				Placed.Add(Stage.PartIds.Find(Other));
+			}
+			FMdlHouseSettle Well;
+			Well.Build(Sizes, Places, House);
+			Well.Update(Placed);
+			double Lowest = 0.0;
+			for (int32 Slot = 0; Slot < Places[Stage.PartIds.Find(Part)].Num(); ++Slot)
+			{
+				Lowest = FMath::Max(Lowest, Well.GetDrop(Stage.PartIds.Find(Part), Slot));
+			}
+			return Lowest;
+		};
+		TestEqual(TEXT("받침 없는 우물 지붕"), GetDrop(TEXT("plank"), {}), 14.8, 1.5);
+		TestEqual(TEXT("돌 위의 우물 지붕"), GetDrop(TEXT("plank"), { TEXT("cube") }), 14.1, 1.5);
+		TestEqual(TEXT("벽돌 위의 우물 지붕"), GetDrop(TEXT("plank"), { TEXT("brick"), TEXT("cube") }), 11.7, 1.5);
+		TestEqual(TEXT("기둥 위의 우물 지붕"), GetDrop(TEXT("plank"), { TEXT("stick") }), 0.0, 0.3);
+		TestEqual(TEXT("통 없는 구슬"), GetDrop(TEXT("ball"), {}), 3.0, 0.3);
+		TestEqual(TEXT("통 위의 구슬"), GetDrop(TEXT("ball"), { TEXT("barrel") }), 0.0, 0.1);
+	}
+
+	// 모든 집에서 다 놓이면 정확히 제자리이고 도중에도 땅 밑으로 가지 않음
+	for (const FMdlStageDef& Stage : Database.Stages)
+	{
+		const FMdlHouseDef& House = Database.Houses.FindChecked(Stage.Id);
+		TArray<FVector> Sizes;
+		TArray<TArray<FTransform>> Places;
+		TSet<int32> Placed;
+		TArray<int32> Order;
+		for (const FName PartId : Stage.PartIds)
+		{
+			Order.Add(Sizes.Add(Database.FindPart(PartId)->Size));
+			Places.Add(House.Parts.FindChecked(PartId));
+		}
+		const double Start = FPlatformTime::Seconds();
+		FMdlHouseSettle Real;
+		Real.Build(Sizes, Places, House);
+		const double Built = FPlatformTime::Seconds() - Start;
+		FRandomStream Random(Stage.Number);
+		for (int32 Index = Order.Num() - 1; Index > 0; --Index)
+		{
+			Order.Swap(Index, Random.RandRange(0, Index));
+		}
+		int32 Buried = 0;
+		int32 Rising = 0;
+		int32 Dropped = 0;
+		double Slowest = 0.0;
+		for (const int32 Kind : Order)
+		{
+			Placed.Add(Kind);
+			const double Before = FPlatformTime::Seconds();
+			Real.Update(Placed);
+			Slowest = FMath::Max(Slowest, FPlatformTime::Seconds() - Before);
+			for (const int32 Shown : Placed)
+			{
+				for (int32 Slot = 0; Slot < Places[Shown].Num(); ++Slot)
+				{
+					const double Drop = Real.GetDrop(Shown, Slot);
+					const double Half = FBox(-Sizes[Shown] * 0.5, Sizes[Shown] * 0.5).TransformBy(FTransform(Places[Shown][Slot].GetRotation())).GetExtent().Z;
+					const double Bottom = Places[Shown][Slot].GetLocation().Z - Half;
+					Rising += Drop < 0.0;
+					Dropped += Drop > 0.05;
+					// 원래 땅에 조금 묻은 부품은 그대로 둠
+					Buried += Drop > 0.05 && Bottom - Drop < FMdlHouseDef::BaseTop - 0.6;
+				}
+			}
+		}
+		int32 Off = 0;
+		for (int32 Kind = 0; Kind < Places.Num(); ++Kind)
+		{
+			for (int32 Slot = 0; Slot < Places[Kind].Num(); ++Slot)
+			{
+				Off += Real.GetDrop(Kind, Slot) > 0.001;
+			}
+		}
+		TestEqual(*(Stage.Id.ToString() + TEXT(" 완성했는데 내려앉은 부품")), Off, 0);
+		TestEqual(*(Stage.Id.ToString() + TEXT(" 위로 뜬 부품")), Rising, 0);
+		TestEqual(*(Stage.Id.ToString() + TEXT(" 땅에 묻힌 부품")), Buried, 0);
+		AddInfo(FString::Printf(TEXT("%s: 준비 %.0fms, 계산 최대 %.1fms, 도중에 내려앉은 횟수 %d"), *Stage.Id.ToString(), Built * 1000.0, Slowest * 1000.0, Dropped));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlAssetsTest, "Minidelier.Assets", TestFlags)
+bool FMdlAssetsTest::RunTest(const FString& Parameters)
+{
+	FMdlDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("데이터 읽기"), Database.Load(Error)))
+	{
+		return false;
+	}
+	const auto IsReal = [](const UStaticMesh* Mesh) { return Mesh && !Mesh->GetPathName().StartsWith(TEXT("/Engine/")); };
+	for (const FMdlPartDef& Part : Database.Parts)
+	{
+		const UStaticMesh* Mesh = Part.LoadMesh();
+		if (!TestTrue(*(Part.Id.ToString() + TEXT(" 모델")), IsReal(Mesh)))
+		{
+			continue;
+		}
+		const FVector Off = (Mesh->GetBoundingBox().GetSize() - Part.Size).GetAbs();
+		TestTrue(*(Part.Id.ToString() + TEXT(" 크기 오차 0.1cm 이하")), Off.GetMax() <= 0.1);
+		TestTrue(*(Part.Id.ToString() + TEXT(" 가운데가 원점")), Mesh->GetBoundingBox().GetCenter().GetAbs().GetMax() <= 0.06);
+		for (const FStaticMaterial& Slot : Mesh->GetStaticMaterials())
+		{
+			TestTrue(*(Part.Id.ToString() + TEXT(" 재질")), Slot.MaterialInterface && Slot.MaterialInterface->GetPathName().StartsWith(TEXT("/Game/Materials/")));
+		}
+	}
+	for (const TPair<FName, FMdlHouseDef>& House : Database.Houses)
+	{
+		TestTrue(*(House.Key.ToString() + TEXT(" 받침")), IsReal(MdlVisual::LoadMesh(House.Value.BasePath)));
+		TestTrue(*(House.Key.ToString() + TEXT(" 물")), House.Value.WaterPath.IsEmpty() || IsReal(MdlVisual::LoadMesh(House.Value.WaterPath)));
+	}
+	for (const TCHAR* Name : { TEXT("table"), TEXT("tray"), TEXT("cabinet"), TEXT("bracket"), TEXT("showcase"), TEXT("tool_tray"), TEXT("tool_autosorter") })
+	{
+		TestTrue(Name, IsReal(MdlVisual::LoadFurniture(Name)));
+	}
 	return true;
 }
 

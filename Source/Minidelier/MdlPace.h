@@ -11,6 +11,8 @@ public:
 	void Tick(float DeltaSeconds, bool bActed);
 
 	float GetActiveSeconds() const { return ActiveSeconds; }
+	/** 자리를 비웠는지 */
+	bool IsIdle() const { return SinceAction >= IdleSeconds; }
 	/** 도구 속도 배율. 평균 시간 안에서는 1 */
 	float GetBoost() const;
 

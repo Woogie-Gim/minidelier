@@ -3,7 +3,6 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
-#include "Materials/MaterialInstanceDynamic.h"
 
 namespace
 {
@@ -22,14 +21,35 @@ void AMdlHouse::Build(const TArray<FMdlPartDef>& InKinds, const FMdlHouseDef& In
 	Kinds = InKinds;
 	House = InHouse;
 
-	UStaticMeshComponent* Base = NewObject<UStaticMeshComponent>(this);
-	Base->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
-	Base->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Base->SetupAttachment(RootComponent);
-	Base->SetRelativeLocation(FVector(0.0, 0.0, 0.3));
-	Base->SetRelativeScale3D(FVector(House.BaseRadius * 0.02, House.BaseRadius * 0.02, 0.006));
-	Base->RegisterComponent();
-	Base->CreateDynamicMaterialInstance(0, MdlVisual::GetPartMaterial())->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.2f, 0.2f, 0.2f));
+	const auto AddMesh = [this](const FString& Path)
+	{
+		UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this);
+		Mesh->SetStaticMesh(MdlVisual::LoadMesh(Path));
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mesh->SetupAttachment(RootComponent);
+		Mesh->RegisterComponent();
+		MdlVisual::SetupMaterial(*Mesh);
+		return Mesh;
+	};
+	AddMesh(House.BasePath);
+	if (!House.WaterPath.IsEmpty())
+	{
+		Water = AddMesh(House.WaterPath);
+		Water->SetVisibility(false);
+	}
+
+	TArray<FVector> Sizes;
+	TArray<TArray<FTransform>> Slots;
+	for (const FMdlPartDef& Kind : Kinds)
+	{
+		Sizes.Add(Kind.Size);
+		Slots.Add(House.Parts.FindChecked(Kind.Id));
+		for (const FTransform& Slot : Slots.Last())
+		{
+			Height = FMath::Max(Height, Slot.GetLocation().Z);
+		}
+	}
+	Settle.Build(Sizes, Slots, House);
 
 	for (const FMdlPartDef& Kind : Kinds)
 	{
@@ -39,34 +59,24 @@ void AMdlHouse::Build(const TArray<FMdlPartDef>& InKinds, const FMdlHouseDef& In
 		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Mesh->SetupAttachment(RootComponent);
 		Mesh->RegisterComponent();
-		Mesh->CreateDynamicMaterialInstance(0, MdlVisual::GetPartMaterial())->SetVectorParameterValue(TEXT("Color"), Kind.GetColor());
+		MdlVisual::SetupMaterial(*Mesh);
 		Meshes.Add(Mesh);
 		Scales.Add(Kind.GetMeshScale(StaticMesh));
 	}
 }
 
-double AMdlHouse::GetDrop(FName PartId) const
+void AMdlHouse::SetLight(float Amount)
 {
-	for (const FMdlHousePart::FSupport& Support : House.Parts.FindChecked(PartId).Supports)
+	for (UInstancedStaticMeshComponent* Mesh : Meshes)
 	{
-		if (Support.On.IsNone())
-		{
-			return Support.Drop;
-		}
-		if (PlacedKinds.Contains(Support.On))
-		{
-			// 받침이 내려앉은 만큼 함께 내려감
-			return Support.Drop + GetDrop(Support.On);
-		}
+		Mesh->SetCustomPrimitiveDataFloat(MdlVisual::Night, Amount);
 	}
-	return 0.0;
 }
 
 FTransform AMdlHouse::GetSlot(int32 Kind, int32 Slot) const
 {
-	const FMdlHousePart& Layout = House.Parts.FindChecked(Kinds[Kind].Id);
-	FTransform Result = Layout.Slots[Slot % Layout.Slots.Num()];
-	Result.AddToTranslation(FVector(0.0, 0.0, -GetDrop(Kinds[Kind].Id)));
+	FTransform Result = House.Parts.FindChecked(Kinds[Kind].Id)[Slot];
+	Result.AddToTranslation(FVector(0.0, 0.0, -Settle.GetDrop(Kind, Slot)));
 	return Result;
 }
 
@@ -74,11 +84,16 @@ void AMdlHouse::Restore(const TArray<int32>& DoneKinds, int32 Step)
 {
 	for (const int32 Kind : DoneKinds)
 	{
-		Deliver(Kind, House.Parts.FindChecked(Kinds[Kind].Id).Slots.Num(), GetActorLocation(), Step);
+		Deliver(Kind, House.Parts.FindChecked(Kinds[Kind].Id).Num(), GetActorLocation(), Step);
 		if (Step > 0)
 		{
-			PlacedKinds.Add(Kinds[Kind].Id);
+			PlacedKinds.Add(Kind);
 		}
+	}
+	Settle.Update(PlacedKinds);
+	if (Water)
+	{
+		Water->SetVisibility(DoneKinds.Num() == Kinds.Num());
 	}
 	for (FPart& Part : Parts)
 	{
@@ -97,7 +112,7 @@ void AMdlHouse::Deliver(int32 Kind, int32 Count, const FVector& From, int32 InTa
 {
 	TargetStep = FMath::Max(TargetStep, InTargetStep);
 	const FVector LocalFrom = GetActorTransform().InverseTransformPosition(From);
-	const double Height = Kinds[Kind].GetRestExtent().Z;
+	const double RestZ = Kinds[Kind].GetRestExtent().Z;
 	const float Interval = FMath::Min(0.045f, 1.f / Count);
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
@@ -109,7 +124,7 @@ void AMdlHouse::Deliver(int32 Kind, int32 Count, const FVector& From, int32 InTa
 		const double Angle = Parts.Num() * 2.399963;
 		const double Radius = House.BaseRadius + 3.0 + 4.0 * FMath::Frac(Parts.Num() * 0.618034);
 		Part.From = FTransform(Kinds[Kind].Rest, LocalFrom);
-		Part.To = FTransform(FQuat(FVector::UpVector, Angle) * Kinds[Kind].Rest, FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, Height));
+		Part.To = FTransform(FQuat(FVector::UpVector, Angle) * Kinds[Kind].Rest, FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, RestZ));
 		Part.Time = -Interval * Index;
 	}
 }
@@ -128,10 +143,11 @@ void AMdlHouse::StartAssembly()
 	{
 		if (Part.Phase == EPhase::Waiting)
 		{
-			PlacedKinds.Add(Kinds[Part.Kind].Id);
+			PlacedKinds.Add(Part.Kind);
 			Waiting.Add(&Part);
 		}
 	}
+	Settle.Update(PlacedKinds);
 	for (FPart& Part : Parts)
 	{
 		if (Part.Phase == EPhase::Waiting)
@@ -238,6 +254,10 @@ void AMdlHouse::Tick(float DeltaSeconds)
 	if (bAssembling)
 	{
 		bAssembling = false;
+		if (Water && PlacedKinds.Num() == Kinds.Num())
+		{
+			Water->SetVisibility(true);
+		}
 		OnStepFinished.Broadcast(++ShownStep);
 	}
 	else if (ShownStep < TargetStep)

@@ -3,9 +3,11 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "MdlData.h"
+#include "MdlHouseSettle.h"
 #include "MdlHouse.generated.h"
 
 class UInstancedStaticMeshComponent;
+class UStaticMeshComponent;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FMdlHouseEvent, int32 /*Value*/);
 
@@ -36,6 +38,14 @@ public:
 	/** 집의 제자리에 놓인 부품 수. 화면에 그려지는 위치로 셈 */
 	int32 CountInPlace() const;
 
+	/** 창과 등불의 밝기. 0이면 꺼짐 */
+	void SetLight(float Amount);
+	/** 완성한 집의 높이 */
+	double GetHeight() const { return Height; }
+	double GetRadius() const { return House.BaseRadius; }
+	/** 마지막 조립이 끝날 때 폭포가 흐르기 시작 */
+	bool HasWater() const { return Water != nullptr; }
+
 private:
 	enum class EPhase : uint8 { Flying, Waiting, Assembling, Placed };
 
@@ -54,7 +64,6 @@ private:
 
 	/** 지금 놓인 받침 기준으로 내려앉은 자리 */
 	FTransform GetSlot(int32 Kind, int32 Slot) const;
-	double GetDrop(FName PartId) const;
 	void WritePart(const FPart& Part, const FTransform& Transform);
 	void StartAssembly();
 	void Move(FPart& Part, float Step);
@@ -66,8 +75,12 @@ private:
 	TArray<FVector> Scales;
 	FMdlHouseDef House;
 	TArray<FPart> Parts;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> Water;
+	FMdlHouseSettle Settle;
+	double Height = 0.0;
 	/** 집에 놓인 종류 */
-	TSet<FName> PlacedKinds;
+	TSet<int32> PlacedKinds;
 	int32 PlacedInStep = 0;
 	int32 ShownStep = 0;
 	int32 TargetStep = 0;

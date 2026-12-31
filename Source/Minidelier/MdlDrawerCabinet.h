@@ -6,13 +6,12 @@
 #include "MdlDrawerCabinet.generated.h"
 
 class UInstancedStaticMeshComponent;
-class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
 class UTextRenderComponent;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FMdlDrawerEvent, int32 /*Drawer*/);
 
-/** 서랍장. 서랍 번호는 부품 종류 번호와 같음 */
+/** 서랍장. 서랍 번호는 부품 종류 번호와 같고 종류가 많으면 계단처럼 여러 줄 */
 UCLASS()
 class AMdlDrawerCabinet : public AActor
 {
@@ -21,17 +20,19 @@ class AMdlDrawerCabinet : public AActor
 public:
 	AMdlDrawerCabinet();
 
-	void Build(const TArray<FMdlPartDef>& InKinds, const TArray<int32>& InCounts);
+	void Build(const TArray<FMdlPartDef>& InKinds, const TArray<int32>& InCounts, int32 InRows, double InPitch);
 
-	/** 저장한 수량을 바로 채움. 다 찬 서랍은 닫힌 상태로 시작 */
-	void Fill(int32 Drawer, int32 Count);
+	/** 저장한 수량을 바로 채움 */
+	void Fill(int32 Drawer, int32 Count, bool bClosed);
 
 	/** 반직선에 맞은 열린 서랍 */
 	int32 Trace(const FVector& Origin, const FVector& Dir) const;
-	void SetHovered(int32 Drawer);
+	void SetHovered(int32 Drawer) { Hovered = Drawer; }
 
 	/** 부품이 현재 자세에서 서랍 칸으로 날아 들어감 */
-	void Receive(int32 Drawer, const FTransform& From, bool bLast);
+	void Receive(int32 Drawer, const FTransform& From, float FlightTime);
+	/** 들어오던 부품이 모두 도착하면 닫음 */
+	void Close(int32 Drawer) { Drawers[Drawer].bLast = true; }
 	/** 틀렸을 때 서랍을 흔듦 */
 	void Reject(int32 Drawer);
 	/** 부품이 튕겨 나오는 위치 */
@@ -50,13 +51,15 @@ private:
 		FTransform From;
 		FTransform To;
 		float Time = 0.f;
+		float Duration = 0.f;
 	};
 
 	struct FDrawer
 	{
 		int32 Count = 0;
 		int32 Total = 0;
-		double CenterY = 0.0;
+		/** 앞면 바닥 가운데 */
+		FVector Front = FVector::ZeroVector;
 		TArray<FFlight> Flights;
 		/** 손맛용 스프링 이동량 */
 		float Offset = 0.f;
@@ -67,7 +70,7 @@ private:
 		bool bClosed = false;
 	};
 
-	UStaticMeshComponent* AddBox(USceneComponent* Parent, const FVector& Center, const FVector& Size, float Shade, bool bCollision = false);
+	UStaticMeshComponent* AddMesh(USceneComponent* Parent, const TCHAR* Name, const FVector& Location, const FVector& Scale, bool bCollision = false);
 	FTransform GetSlot(int32 Drawer, int32 Index) const;
 	void UpdateLabel(int32 Drawer);
 
@@ -78,9 +81,12 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UTextRenderComponent>> Labels;
 	UPROPERTY()
-	TArray<TObjectPtr<UMaterialInstanceDynamic>> Floors;
+	TArray<TObjectPtr<UStaticMeshComponent>> Trays;
 
 	TArray<FMdlPartDef> Kinds;
 	TArray<FDrawer> Drawers;
+	double Pitch = 15.0;
+	double TrayLength = 21.0;
+	double BodyDepth = 26.0;
 	int32 Hovered = INDEX_NONE;
 };

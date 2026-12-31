@@ -1,61 +1,887 @@
 {
-  "stages": [
+ "stages": [
+  {
+   "id": "brick_well",
+   "number": 1,
+   "nameKey": "stage.brick_well",
+   "postcardKey": "stage.brick_well.postcard",
+   "rule": "shape",
+   "averageMinutes": 10,
+   "maxMinutes": 13,
+   "houseSteps": 4,
+   "pileSeed": 1001,
+   "house": [-6, -72],
+   "pile": [-12, 12, 32, 48],
+   "cabinet": {
+    "rows": 1,
+    "pitch": 15
+   },
+   "viewDistance": 305,
+   "viewFocus": [12, -10],
+   "parts": [
     {
-      "id": "brick_well",
-      "number": 1,
-      "nameKey": "stage.brick_well",
-      "postcardKey": "stage.brick_well.postcard",
-      "rules": [
-        "shape"
-      ],
-      "averageMinutes": 10,
-      "maxMinutes": 13,
-      "houseSteps": 4,
-      "pileSeed": 1001,
-      "viewDistance": 305,
-      "viewFocus": [12, -10],
-      "parts": [
-        { "id": "brick", "count": 15 },
-        { "id": "cube", "count": 15 },
-        { "id": "plank", "count": 15 },
-        { "id": "stick", "count": 15 },
-        { "id": "disc", "count": 15 },
-        { "id": "barrel", "count": 15 },
-        { "id": "cone", "count": 15 },
-        { "id": "ball", "count": 15 }
-      ]
+     "id": "brick",
+     "count": 15
     },
     {
-      "id": "country_cabin",
-      "number": 2,
-      "nameKey": "stage.country_cabin",
-      "postcardKey": "stage.country_cabin.postcard",
-      "rules": [
-        "shape",
-        "color"
-      ],
-      "averageMinutes": 22,
-      "maxMinutes": 28,
-      "houseSteps": 8,
-      "pileSeed": 2001,
-      "viewDistance": 375,
-      "viewFocus": [16, 0],
-      "parts": [
-        { "id": "brick", "count": 28 },
-        { "id": "brick_red", "count": 24 },
-        { "id": "log_brown", "count": 27 },
-        { "id": "log_cream", "count": 31 },
-        { "id": "plank_red", "count": 26 },
-        { "id": "plank_blue", "count": 29 },
-        { "id": "disc", "count": 22 },
-        { "id": "disc_yellow", "count": 26 },
-        { "id": "barrel_brown", "count": 25 },
-        { "id": "cone_green", "count": 25 },
-        { "id": "cone_orange", "count": 25 },
-        { "id": "ball_green", "count": 25 },
-        { "id": "ball_red", "count": 25 },
-        { "id": "cube_white", "count": 22 }
-      ]
+     "id": "cube",
+     "count": 15
+    },
+    {
+     "id": "disc",
+     "count": 15
+    },
+    {
+     "id": "plank",
+     "count": 15
+    },
+    {
+     "id": "stick",
+     "count": 15
+    },
+    {
+     "id": "barrel",
+     "count": 15
+    },
+    {
+     "id": "cone",
+     "count": 15
+    },
+    {
+     "id": "ball",
+     "count": 15
     }
-  ]
+   ]
+  },
+  {
+   "id": "country_cabin",
+   "number": 2,
+   "nameKey": "stage.country_cabin",
+   "postcardKey": "stage.country_cabin.postcard",
+   "rule": "color",
+   "averageMinutes": 22,
+   "maxMinutes": 28,
+   "houseSteps": 8,
+   "pileSeed": 2001,
+   "house": [-16, -76],
+   "pile": [-12, 12, 32, 48],
+   "cabinet": {
+    "rows": 1,
+    "pitch": 15
+   },
+   "viewDistance": 375,
+   "viewFocus": [16, 0],
+   "parts": [
+    {
+     "id": "brick",
+     "count": 28
+    },
+    {
+     "id": "brick_red",
+     "count": 24
+    },
+    {
+     "id": "cube_white",
+     "count": 22
+    },
+    {
+     "id": "disc",
+     "count": 22
+    },
+    {
+     "id": "plank_red",
+     "count": 26
+    },
+    {
+     "id": "plank_blue",
+     "count": 29
+    },
+    {
+     "id": "log_brown",
+     "count": 27
+    },
+    {
+     "id": "log_cream",
+     "count": 31
+    },
+    {
+     "id": "barrel_brown",
+     "count": 25
+    },
+    {
+     "id": "disc_yellow",
+     "count": 26
+    },
+    {
+     "id": "cone_green",
+     "count": 25
+    },
+    {
+     "id": "cone_orange",
+     "count": 25
+    },
+    {
+     "id": "ball_green",
+     "count": 25
+    },
+    {
+     "id": "ball_red",
+     "count": 25
+    }
+   ]
+  },
+  {
+   "id": "alley_bakery",
+   "number": 3,
+   "nameKey": "stage.alley_bakery",
+   "postcardKey": "stage.alley_bakery.postcard",
+   "rule": "size",
+   "averageMinutes": 30,
+   "maxMinutes": 38,
+   "houseSteps": 8,
+   "pileSeed": 3001,
+   "house": [-18.0, -40.0],
+   "pile": [-18.0, 40.0, 36.0, 38],
+   "cabinet": {
+    "rows": 2,
+    "pitch": 15.0
+   },
+   "viewDistance": 377,
+   "viewFocus": [11.1, 0.0],
+   "parts": [
+    {
+     "id": "brick_m",
+     "count": 94
+    },
+    {
+     "id": "brick_s",
+     "count": 64
+    },
+    {
+     "id": "paver_m",
+     "count": 16
+    },
+    {
+     "id": "paver_s",
+     "count": 98
+    },
+    {
+     "id": "plaster_l",
+     "count": 10
+    },
+    {
+     "id": "plaster_m",
+     "count": 14
+    },
+    {
+     "id": "rooftile",
+     "count": 79
+    },
+    {
+     "id": "timber_l",
+     "count": 20
+    },
+    {
+     "id": "timber_m",
+     "count": 42
+    },
+    {
+     "id": "window_l",
+     "count": 4
+    },
+    {
+     "id": "window_m",
+     "count": 6
+    },
+    {
+     "id": "shutter",
+     "count": 8
+    },
+    {
+     "id": "awning_red",
+     "count": 13
+    },
+    {
+     "id": "awning_cream",
+     "count": 11
+    },
+    {
+     "id": "crate",
+     "count": 11
+    },
+    {
+     "id": "sack",
+     "count": 12
+    },
+    {
+     "id": "pot",
+     "count": 19
+    },
+    {
+     "id": "bush",
+     "count": 51
+    },
+    {
+     "id": "loaf",
+     "count": 12
+    },
+    {
+     "id": "bun",
+     "count": 16
+    }
+   ]
+  },
+  {
+   "id": "hanok",
+   "number": 4,
+   "nameKey": "stage.hanok",
+   "postcardKey": "stage.hanok.postcard",
+   "rule": "pair",
+   "averageMinutes": 35,
+   "maxMinutes": 45,
+   "houseSteps": 8,
+   "pileSeed": 4001,
+   "house": [-24.0, -42.0],
+   "pile": [-24.0, 46.0, 42.0, 40],
+   "cabinet": {
+    "rows": 2,
+    "pitch": 14.0
+   },
+   "viewDistance": 406,
+   "viewFocus": [4.5, 0.0],
+   "parts": [
+    {
+     "id": "brick",
+     "count": 50
+    },
+    {
+     "id": "cube",
+     "count": 58
+    },
+    {
+     "id": "disc",
+     "count": 11
+    },
+    {
+     "id": "paver_m",
+     "count": 8
+    },
+    {
+     "id": "paver_s",
+     "count": 44
+    },
+    {
+     "id": "plaster_l",
+     "count": 20
+    },
+    {
+     "id": "plaster_m",
+     "count": 13
+    },
+    {
+     "id": "tile_f",
+     "count": 144
+    },
+    {
+     "id": "tile_m",
+     "count": 186
+    },
+    {
+     "id": "plank",
+     "count": 46
+    },
+    {
+     "id": "timber_l",
+     "count": 20
+    },
+    {
+     "id": "timber_m",
+     "count": 43
+    },
+    {
+     "id": "stick",
+     "count": 70
+    },
+    {
+     "id": "log_brown",
+     "count": 21
+    },
+    {
+     "id": "door_l",
+     "count": 6
+    },
+    {
+     "id": "door_r",
+     "count": 6
+    },
+    {
+     "id": "barrel_brown",
+     "count": 9
+    },
+    {
+     "id": "crate",
+     "count": 4
+    },
+    {
+     "id": "sack",
+     "count": 6
+    },
+    {
+     "id": "jar",
+     "count": 11
+    },
+    {
+     "id": "jar_lid",
+     "count": 11
+    },
+    {
+     "id": "pot",
+     "count": 7
+    },
+    {
+     "id": "cone_green",
+     "count": 6
+    },
+    {
+     "id": "bush",
+     "count": 22
+    },
+    {
+     "id": "ball_green",
+     "count": 50
+    },
+    {
+     "id": "persimmon",
+     "count": 28
+    }
+   ]
+  },
+  {
+   "id": "lighthouse",
+   "number": 5,
+   "nameKey": "stage.lighthouse",
+   "postcardKey": "stage.lighthouse.postcard",
+   "rule": "mark",
+   "averageMinutes": 38,
+   "maxMinutes": 48,
+   "houseSteps": 8,
+   "pileSeed": 5001,
+   "house": [-30.0, -46.0],
+   "pile": [-30.0, 52.0, 48.0, 44],
+   "cabinet": {
+    "rows": 2,
+    "pitch": 13.0
+   },
+   "viewDistance": 435,
+   "viewFocus": [-2.1, 0.0],
+   "parts": [
+    {
+     "id": "brick",
+     "count": 160
+    },
+    {
+     "id": "brick_red",
+     "count": 26
+    },
+    {
+     "id": "tower_white",
+     "count": 82
+    },
+    {
+     "id": "tower_red",
+     "count": 72
+    },
+    {
+     "id": "cube_white",
+     "count": 47
+    },
+    {
+     "id": "rock",
+     "count": 346
+    },
+    {
+     "id": "disc",
+     "count": 3
+    },
+    {
+     "id": "paver_m",
+     "count": 6
+    },
+    {
+     "id": "paver_s",
+     "count": 46
+    },
+    {
+     "id": "plaster_l",
+     "count": 10
+    },
+    {
+     "id": "rooftile",
+     "count": 41
+    },
+    {
+     "id": "plank",
+     "count": 59
+    },
+    {
+     "id": "plank_red",
+     "count": 18
+    },
+    {
+     "id": "plank_blue",
+     "count": 32
+    },
+    {
+     "id": "timber_l",
+     "count": 24
+    },
+    {
+     "id": "timber_m",
+     "count": 55
+    },
+    {
+     "id": "stick",
+     "count": 6
+    },
+    {
+     "id": "log_brown",
+     "count": 23
+    },
+    {
+     "id": "log_cream",
+     "count": 11
+    },
+    {
+     "id": "window_m",
+     "count": 22
+    },
+    {
+     "id": "shutter",
+     "count": 4
+    },
+    {
+     "id": "rail",
+     "count": 35
+    },
+    {
+     "id": "plate_anchor",
+     "count": 39
+    },
+    {
+     "id": "plate_star",
+     "count": 48
+    },
+    {
+     "id": "lamp",
+     "count": 13
+    },
+    {
+     "id": "buoy",
+     "count": 22
+    },
+    {
+     "id": "barrel_brown",
+     "count": 9
+    },
+    {
+     "id": "crate",
+     "count": 6
+    },
+    {
+     "id": "sack",
+     "count": 6
+    },
+    {
+     "id": "pot",
+     "count": 10
+    },
+    {
+     "id": "bush",
+     "count": 16
+    },
+    {
+     "id": "ball_red",
+     "count": 3
+    }
+   ]
+  },
+  {
+   "id": "greenhouse",
+   "number": 6,
+   "nameKey": "stage.greenhouse",
+   "postcardKey": "stage.greenhouse.postcard",
+   "rule": "crack",
+   "averageMinutes": 42,
+   "maxMinutes": 54,
+   "houseSteps": 8,
+   "pileSeed": 6001,
+   "house": [-36.0, -50.0],
+   "pile": [-36.0, 58.0, 54.0, 48],
+   "cabinet": {
+    "rows": 2,
+    "pitch": 12.6
+   },
+   "viewDistance": 464,
+   "viewFocus": [-8.7, 0.0],
+   "parts": [
+    {
+     "id": "brick_m",
+     "count": 302
+    },
+    {
+     "id": "brick_s",
+     "count": 280
+    },
+    {
+     "id": "cube",
+     "count": 16
+    },
+    {
+     "id": "cube_white",
+     "count": 20
+    },
+    {
+     "id": "rock",
+     "count": 34
+    },
+    {
+     "id": "disc",
+     "count": 4
+    },
+    {
+     "id": "paver_m",
+     "count": 6
+    },
+    {
+     "id": "paver_s",
+     "count": 112
+    },
+    {
+     "id": "plank",
+     "count": 40
+    },
+    {
+     "id": "plank_blue",
+     "count": 10
+    },
+    {
+     "id": "timber_l",
+     "count": 5
+    },
+    {
+     "id": "timber_m",
+     "count": 16
+    },
+    {
+     "id": "stick",
+     "count": 18
+    },
+    {
+     "id": "log_brown",
+     "count": 19
+    },
+    {
+     "id": "log_cream",
+     "count": 16
+    },
+    {
+     "id": "shutter",
+     "count": 2
+    },
+    {
+     "id": "glass_pane",
+     "count": 228
+    },
+    {
+     "id": "glass_crack",
+     "count": 96
+    },
+    {
+     "id": "iron_bar",
+     "count": 165
+    },
+    {
+     "id": "rail",
+     "count": 48
+    },
+    {
+     "id": "awning_cream",
+     "count": 14
+    },
+    {
+     "id": "lamp",
+     "count": 7
+    },
+    {
+     "id": "barrel",
+     "count": 10
+    },
+    {
+     "id": "barrel_brown",
+     "count": 14
+    },
+    {
+     "id": "crate",
+     "count": 2
+    },
+    {
+     "id": "sack",
+     "count": 6
+    },
+    {
+     "id": "jar",
+     "count": 14
+    },
+    {
+     "id": "jar_lid",
+     "count": 9
+    },
+    {
+     "id": "pot",
+     "count": 20
+    },
+    {
+     "id": "disc_yellow",
+     "count": 12
+    },
+    {
+     "id": "cone_green",
+     "count": 6
+    },
+    {
+     "id": "cone_orange",
+     "count": 6
+    },
+    {
+     "id": "bush",
+     "count": 40
+    },
+    {
+     "id": "ball_green",
+     "count": 147
+    },
+    {
+     "id": "flower_lilac",
+     "count": 45
+    },
+    {
+     "id": "fern",
+     "count": 39
+    },
+    {
+     "id": "ball_red",
+     "count": 8
+    },
+    {
+     "id": "persimmon",
+     "count": 64
+    }
+   ]
+  },
+  {
+   "id": "cliff",
+   "number": 7,
+   "nameKey": "stage.cliff",
+   "postcardKey": "stage.cliff.postcard",
+   "rule": "all",
+   "averageMinutes": 48,
+   "maxMinutes": 62,
+   "houseSteps": 8,
+   "pileSeed": 7001,
+   "house": [-51.0, -56.0],
+   "pile": [-44.0, 73.0, 62.0, 54],
+   "cabinet": {
+    "rows": 2,
+    "pitch": 12.2
+   },
+   "viewDistance": 536,
+   "viewFocus": [-25.3, 0.0],
+   "parts": [
+    {
+     "id": "brick",
+     "count": 96
+    },
+    {
+     "id": "brick_m",
+     "count": 298
+    },
+    {
+     "id": "brick_s",
+     "count": 148
+    },
+    {
+     "id": "cube",
+     "count": 58
+    },
+    {
+     "id": "cube_white",
+     "count": 29
+    },
+    {
+     "id": "rock",
+     "count": 785
+    },
+    {
+     "id": "disc",
+     "count": 4
+    },
+    {
+     "id": "paver_m",
+     "count": 40
+    },
+    {
+     "id": "paver_s",
+     "count": 75
+    },
+    {
+     "id": "plaster_l",
+     "count": 26
+    },
+    {
+     "id": "plaster_m",
+     "count": 12
+    },
+    {
+     "id": "tile_f",
+     "count": 84
+    },
+    {
+     "id": "tile_m",
+     "count": 121
+    },
+    {
+     "id": "plank",
+     "count": 40
+    },
+    {
+     "id": "timber_l",
+     "count": 63
+    },
+    {
+     "id": "timber_m",
+     "count": 8
+    },
+    {
+     "id": "stick",
+     "count": 100
+    },
+    {
+     "id": "log_brown",
+     "count": 40
+    },
+    {
+     "id": "log_cream",
+     "count": 28
+    },
+    {
+     "id": "door_l",
+     "count": 4
+    },
+    {
+     "id": "door_r",
+     "count": 4
+    },
+    {
+     "id": "window_l",
+     "count": 6
+    },
+    {
+     "id": "window_m",
+     "count": 4
+    },
+    {
+     "id": "shutter",
+     "count": 4
+    },
+    {
+     "id": "glass_pane",
+     "count": 100
+    },
+    {
+     "id": "glass_crack",
+     "count": 60
+    },
+    {
+     "id": "iron_bar",
+     "count": 56
+    },
+    {
+     "id": "rail",
+     "count": 85
+    },
+    {
+     "id": "plate_anchor",
+     "count": 47
+    },
+    {
+     "id": "plate_star",
+     "count": 32
+    },
+    {
+     "id": "awning_cream",
+     "count": 14
+    },
+    {
+     "id": "lamp",
+     "count": 21
+    },
+    {
+     "id": "buoy",
+     "count": 14
+    },
+    {
+     "id": "barrel_brown",
+     "count": 34
+    },
+    {
+     "id": "crate",
+     "count": 8
+    },
+    {
+     "id": "sack",
+     "count": 13
+    },
+    {
+     "id": "jar",
+     "count": 17
+    },
+    {
+     "id": "jar_lid",
+     "count": 17
+    },
+    {
+     "id": "pot",
+     "count": 16
+    },
+    {
+     "id": "cone_green",
+     "count": 3
+    },
+    {
+     "id": "bush",
+     "count": 35
+    },
+    {
+     "id": "ball_green",
+     "count": 67
+    },
+    {
+     "id": "flower_lilac",
+     "count": 31
+    },
+    {
+     "id": "fern",
+     "count": 17
+    },
+    {
+     "id": "ball_red",
+     "count": 6
+    },
+    {
+     "id": "persimmon",
+     "count": 30
+    }
+   ]
+  }
+ ]
 }

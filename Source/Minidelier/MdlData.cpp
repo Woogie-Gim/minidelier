@@ -1,8 +1,9 @@
 #include "MdlData.h"
 
+#include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
-#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/Csv/CsvParser.h"
@@ -46,6 +47,23 @@ namespace
 		return true;
 	}
 
+	bool ReadVector2D(const FJsonObject& Object, const TCHAR* Field, FVector2D& Out)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+		if (!Object.TryGetArrayField(Field, Values) || Values->Num() != 2)
+		{
+			return false;
+		}
+		Out = FVector2D((*Values)[0]->AsNumber(), (*Values)[1]->AsNumber());
+		return true;
+	}
+
+	FName ReadName(const FJsonObject& Object, const TCHAR* Field)
+	{
+		FString Value;
+		return Object.TryGetStringField(Field, Value) ? FName(*Value) : NAME_None;
+	}
+
 	void ReadFloat(const FJsonObject& Object, const TCHAR* Field, float& InOut)
 	{
 		double Value = 0.0;
@@ -58,7 +76,7 @@ namespace
 
 UStaticMesh* FMdlPartDef::LoadMesh() const
 {
-	return LoadObject<UStaticMesh>(nullptr, *MeshPath);
+	return MdlVisual::LoadMesh(MeshPath);
 }
 
 FVector FMdlPartDef::GetMeshScale(const UStaticMesh* Mesh) const
@@ -70,6 +88,41 @@ FVector FMdlPartDef::GetMeshScale(const UStaticMesh* Mesh) const
 FVector FMdlPartDef::GetRestExtent() const
 {
 	return FBox(-Size * 0.5, Size * 0.5).TransformBy(FTransform(Rest)).GetExtent();
+}
+
+FQuat FMdlPartDef::GetShownRest() const
+{
+	return BackMark.IsNone() ? Rest : FQuat(FVector::ForwardVector, UE_DOUBLE_PI) * Rest;
+}
+
+double FMdlHouseDef::GetGround(const FVector2D& Location) const
+{
+	double Height = 0.0;
+	for (const FTerrain& Area : Terrain)
+	{
+		bool bInside = false;
+		for (int32 Index = 0, Last = Area.Points.Num() - 1; Index < Area.Points.Num(); Last = Index++)
+		{
+			const FVector2D& A = Area.Points[Index];
+			const FVector2D& B = Area.Points[Last];
+			if ((A.Y > Location.Y) != (B.Y > Location.Y) && Location.X < (B.X - A.X) * (Location.Y - A.Y) / (B.Y - A.Y) + A.X)
+			{
+				bInside = !bInside;
+			}
+		}
+		Height = bInside ? FMath::Max(Height, Area.Height) : Height;
+	}
+	return BaseTop + Height;
+}
+
+int32 FMdlStageDef::GetTotal() const
+{
+	int32 Total = 0;
+	for (const int32 Count : Counts)
+	{
+		Total += Count;
+	}
+	return Total;
 }
 
 bool FMdlDatabase::Load(FString& OutError)
@@ -111,21 +164,26 @@ bool FMdlDatabase::Load(FString& OutError)
 		}
 		Stage.Id = FName(*Id);
 		Stage.Number = Stages.Num() + 1;
-		const TArray<TSharedPtr<FJsonValue>>* Rules = nullptr;
-		if (!Object->TryGetStringField(TEXT("postcardKey"), Stage.PostcardKey) || !Object->TryGetArrayField(TEXT("rules"), Rules) || Rules->IsEmpty())
+		const TSharedPtr<FJsonObject>* CabinetObject = nullptr;
+		const TArray<TSharedPtr<FJsonValue>>* Pile = nullptr;
+		if (!Object->TryGetStringField(TEXT("postcardKey"), Stage.PostcardKey) || !Object->TryGetStringField(TEXT("rule"), Stage.NewRule))
 		{
 			OutError = FString::Printf(TEXT("stages.json %s의 엽서 또는 규칙 없음"), *Id);
 			return false;
 		}
-		Stage.NewRule = Rules->Last()->AsString();
+		if (!ReadVector2D(*Object, TEXT("house"), Stage.HouseLocation) || !ReadVector2D(*Object, TEXT("viewFocus"), Stage.ViewFocus)
+			|| !Object->TryGetArrayField(TEXT("pile"), Pile) || Pile->Num() != 4 || !Object->TryGetObjectField(TEXT("cabinet"), CabinetObject)
+			|| !(*CabinetObject)->TryGetNumberField(TEXT("rows"), Stage.CabinetRows) || !(*CabinetObject)->TryGetNumberField(TEXT("pitch"), Stage.CabinetPitch)
+			|| Stage.CabinetRows < 1)
+		{
+			OutError = FString::Printf(TEXT("stages.json %s의 작업대 배치 오류"), *Id);
+			return false;
+		}
+		Stage.PileCenter = FVector2D((*Pile)[0]->AsNumber(), (*Pile)[1]->AsNumber());
+		Stage.PileHalf = FVector2D((*Pile)[2]->AsNumber(), (*Pile)[3]->AsNumber());
 		ReadFloat(*Object, TEXT("averageMinutes"), Stage.AverageMinutes);
 		Object->TryGetNumberField(TEXT("pileSeed"), Stage.PileSeed);
 		ReadFloat(*Object, TEXT("viewDistance"), Stage.ViewDistance);
-		const TArray<TSharedPtr<FJsonValue>>* ViewFocus = nullptr;
-		if (Object->TryGetArrayField(TEXT("viewFocus"), ViewFocus) && ViewFocus->Num() == 2)
-		{
-			Stage.ViewFocus = FVector2D((*ViewFocus)[0]->AsNumber(), (*ViewFocus)[1]->AsNumber());
-		}
 		for (const TSharedPtr<FJsonValue>& PartValue : *StageParts)
 		{
 			const TSharedPtr<FJsonObject> PartObject = PartValue->AsObject();
@@ -166,8 +224,6 @@ bool FMdlDatabase::LoadParts(const FJsonObject& Root, FString& OutError)
 		OutError = TEXT("parts.json에 parts 또는 sizeClasses 없음");
 		return false;
 	}
-	const TSharedPtr<FJsonObject>* Palette = nullptr;
-	Root.TryGetObjectField(TEXT("palette"), Palette);
 	for (const TSharedPtr<FJsonValue>& Value : *PartValues)
 	{
 		const TSharedPtr<FJsonObject> Object = Value->AsObject();
@@ -191,22 +247,20 @@ bool FMdlDatabase::LoadParts(const FJsonObject& Root, FString& OutError)
 		}
 		Part.Id = FName(*Id);
 		Part.Rest = FRotator(RestAngles.X, RestAngles.Y, RestAngles.Z).Quaternion();
-		float Shade = 0.5f;
-		ReadFloat(*Object, TEXT("shade"), Shade);
-		Part.Color = FLinearColor(Shade, Shade, Shade);
-		// 색은 정해 둔 목록에서만 고름
-		FString ColorName;
-		if (Object->TryGetStringField(TEXT("color"), ColorName))
-		{
-			FString Hex;
-			if (!Palette || !(*Palette)->TryGetStringField(ColorName, Hex))
-			{
-				OutError = FString::Printf(TEXT("parts.json %s의 색이 palette에 없음: %s"), *Id, *ColorName);
-				return false;
-			}
-			Part.Color = FLinearColor(FColor::FromHex(Hex));
-		}
+		Part.Sound = ReadName(*Object, TEXT("sound"));
+		Part.Pair = ReadName(*Object, TEXT("pair"));
+		Part.BackMark = ReadName(*Object, TEXT("backMark"));
+		Object->TryGetBoolField(TEXT("manual"), Part.bManual);
 		Parts.Add(MoveTemp(Part));
+	}
+	for (const FMdlPartDef& Part : Parts)
+	{
+		const FMdlPartDef* Other = Part.Pair.IsNone() ? nullptr : FindPart(Part.Pair);
+		if (!Part.Pair.IsNone() && (!Other || Other->Pair != Part.Id))
+		{
+			OutError = FString::Printf(TEXT("parts.json %s의 짝이 서로 맞지 않음"), *Part.Id.ToString());
+			return false;
+		}
 	}
 	return true;
 }
@@ -303,17 +357,15 @@ bool FMdlDatabase::LoadHouses(const FJsonObject& Root, FString& OutError)
 		for (int32 Index = 0; Index < Stage.PartIds.Num(); ++Index)
 		{
 			const FName PartId = Stage.PartIds[Index];
-			const TSharedPtr<FJsonObject>* PartObject = nullptr;
 			const TArray<TSharedPtr<FJsonValue>>* Slots = nullptr;
 			// 모든 부품에 집 자리가 있어야 함
-			if (!(*PartObjects)->TryGetObjectField(PartId.ToString(), PartObject) || !(*PartObject)->TryGetArrayField(TEXT("slots"), Slots)
-				|| Slots->Num() != Stage.Counts[Index])
+			if (!(*PartObjects)->TryGetArrayField(PartId.ToString(), Slots) || Slots->Num() != Stage.Counts[Index])
 			{
 				OutError = FString::Printf(TEXT("houses.json %s의 %s 자리 수가 부품 수와 다름"), *Stage.Id.ToString(), *PartId.ToString());
 				return false;
 			}
 
-			FMdlHousePart& Part = House.Parts.Add(PartId);
+			TArray<FTransform>& Part = House.Parts.Add(PartId);
 			for (const TSharedPtr<FJsonValue>& SlotValue : *Slots)
 			{
 				const TArray<TSharedPtr<FJsonValue>>& Slot = SlotValue->AsArray();
@@ -322,27 +374,25 @@ bool FMdlDatabase::LoadHouses(const FJsonObject& Root, FString& OutError)
 					OutError = FString::Printf(TEXT("houses.json %s의 %s 자리 형식 오류"), *Stage.Id.ToString(), *PartId.ToString());
 					return false;
 				}
-				Part.Slots.Emplace(
+				Part.Emplace(
 					FRotator(Slot[3]->AsNumber(), Slot[4]->AsNumber(), Slot[5]->AsNumber()),
 					FVector(Slot[0]->AsNumber(), Slot[1]->AsNumber(), Slot[2]->AsNumber()));
 			}
+		}
 
-			const TArray<TSharedPtr<FJsonValue>>* Supports = nullptr;
-			if ((*PartObject)->TryGetArrayField(TEXT("supports"), Supports))
+		(*HouseObject)->TryGetStringField(TEXT("base"), House.BasePath);
+		(*HouseObject)->TryGetStringField(TEXT("water"), House.WaterPath);
+		const TArray<TSharedPtr<FJsonValue>>* Areas = nullptr;
+		if ((*HouseObject)->TryGetArrayField(TEXT("terrain"), Areas))
+		{
+			for (const TSharedPtr<FJsonValue>& AreaValue : *Areas)
 			{
-				for (const TSharedPtr<FJsonValue>& SupportValue : *Supports)
+				FMdlHouseDef::FTerrain& Area = House.Terrain.AddDefaulted_GetRef();
+				const TSharedPtr<FJsonObject> AreaObject = AreaValue->AsObject();
+				AreaObject->TryGetNumberField(TEXT("height"), Area.Height);
+				for (const TSharedPtr<FJsonValue>& Point : AreaObject->GetArrayField(TEXT("points")))
 				{
-					const TSharedPtr<FJsonObject> SupportObject = SupportValue->AsObject();
-					FMdlHousePart::FSupport& Support = Part.Supports.AddDefaulted_GetRef();
-					FString On;
-					if (SupportObject && SupportObject->TryGetStringField(TEXT("on"), On))
-					{
-						Support.On = FName(*On);
-					}
-					if (SupportObject)
-					{
-						SupportObject->TryGetNumberField(TEXT("drop"), Support.Drop);
-					}
+					Area.Points.Emplace(Point->AsArray()[0]->AsNumber(), Point->AsArray()[1]->AsNumber());
 				}
 			}
 		}
@@ -415,10 +465,27 @@ FText FMdlStrings::Get(const FString& Key)
 	return FText::FromString(Found ? *Found : Key);
 }
 
-UMaterialInterface* MdlVisual::GetPartMaterial()
+UStaticMesh* MdlVisual::LoadMesh(const FString& Path)
 {
+	UStaticMesh* Mesh = Path.IsEmpty() ? nullptr : LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	return Mesh ? Mesh : LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+}
+
+UStaticMesh* MdlVisual::LoadFurniture(const TCHAR* Name)
+{
+	return LoadMesh(FString::Printf(TEXT("/Game/Furniture/SM_%s.SM_%s"), Name, Name));
+}
+
+void MdlVisual::SetupMaterial(UStaticMeshComponent& Component)
+{
+	const UStaticMesh* Mesh = Component.GetStaticMesh();
+	if (!Mesh || !Mesh->GetPathName().StartsWith(TEXT("/Engine/")))
+	{
+		return;
+	}
 	UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_MdlPart.M_MdlPart"));
-	return Material ? Material : LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	Component.CreateDynamicMaterialInstance(0, Material ? Material : LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+		->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.35f, 0.33f, 0.3f));
 }
 
 bool MdlVisual::RayBox(const FVector& Origin, const FVector& Dir, const FVector& Center, const FQuat& Rotation, const FVector& Extent, double& OutDistance)

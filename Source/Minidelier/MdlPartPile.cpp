@@ -3,12 +3,9 @@
 #include "Algo/BinarySearch.h"
 #include "Algo/Sort.h"
 #include "Components/InstancedStaticMeshComponent.h"
-#include "Materials/MaterialInstanceDynamic.h"
 
 namespace
 {
-	const FVector2D PileCenter(-12.0, 12.0);
-	const FVector2D PileHalf(32.0, 48.0);
 	constexpr float PileGravity = 900.f;
 	constexpr float RestoreSpeedUp = 110.f;
 }
@@ -19,8 +16,10 @@ AMdlPartPile::AMdlPartPile()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 
-void AMdlPartPile::Build(const TArray<FMdlPartDef>& InKinds, const TArray<int32>& Counts, int32 Seed)
+void AMdlPartPile::Build(const TArray<FMdlPartDef>& InKinds, const TArray<int32>& Counts, int32 Seed, const FVector2D& InCenter, const FVector2D& InHalf)
 {
+	PileCenter = InCenter;
+	PileHalf = InHalf;
 	Kinds = InKinds;
 	Random.Initialize(Seed);
 	Field.Init(FBox2D(PileCenter - PileHalf - 6.0, PileCenter + PileHalf + 6.0), 1.0);
@@ -36,7 +35,7 @@ void AMdlPartPile::Build(const TArray<FMdlPartDef>& InKinds, const TArray<int32>
 		Component->SetNumCustomDataFloats(1);
 		Component->SetupAttachment(RootComponent);
 		Component->RegisterComponent();
-		Component->CreateDynamicMaterialInstance(0, MdlVisual::GetPartMaterial())->SetVectorParameterValue(TEXT("Color"), Kinds[Kind].GetColor());
+		MdlVisual::SetupMaterial(*Component);
 		Meshes.Add(Component);
 		RestExtents.Add(Kinds[Kind].GetRestExtent());
 		Scales.Add(Kinds[Kind].GetMeshScale(Mesh));

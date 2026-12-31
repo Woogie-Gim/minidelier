@@ -17,7 +17,7 @@ class AMdlPartPile : public AActor
 public:
 	AMdlPartPile();
 
-	void Build(const TArray<FMdlPartDef>& InKinds, const TArray<int32>& Counts, int32 Seed);
+	void Build(const TArray<FMdlPartDef>& InKinds, const TArray<int32>& Counts, int32 Seed, const FVector2D& InCenter, const FVector2D& InHalf);
 
 	/** 반직선에 처음 맞는 부품. PreferKind를 주면 그 종류를 조금 너그럽게 판정 */
 	int32 Trace(const FVector& Origin, const FVector& Dir, int32 PreferKind = INDEX_NONE) const;
@@ -46,6 +46,8 @@ public:
 	void SetMagnifier(int32 Kind, const FVector2D& Center, double Radius);
 	/** 남은 부품 전체를 은은하게 빛냄 */
 	void SetLastGlow(bool bEnable) { bLastGlow = bEnable; }
+	FVector2D GetCenter() const { return PileCenter; }
+	FVector2D GetHalf() const { return PileHalf; }
 	bool IsSettling() const { return bDirty || !Moving.IsEmpty(); }
 
 	virtual void Tick(float DeltaSeconds) override;
@@ -83,6 +85,8 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Meshes;
 
+	FVector2D PileCenter = FVector2D::ZeroVector;
+	FVector2D PileHalf = FVector2D::ZeroVector;
 	TArray<FMdlPartDef> Kinds;
 	TArray<FVector> RestExtents;
 	TArray<FVector> Scales;

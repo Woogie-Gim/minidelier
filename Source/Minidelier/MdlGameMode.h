@@ -12,6 +12,10 @@
 class AMdlDrawerCabinet;
 class AMdlHouse;
 class AMdlPartPile;
+class AMdlShowcase;
+class AMdlWorkbenchSet;
+class UMdlMusic;
+class UStaticMeshComponent;
 class USoundBase;
 
 /** 게임 위에 덮이는 화면. 한 번에 하나만 */
@@ -21,7 +25,11 @@ enum class EMdlScreen : uint8
 	Postcard,
 	Gift,
 	Shop,
-	Pause
+	Pause,
+	/** 진열장을 보는 중. 클릭하면 넘어감 */
+	Showcase,
+	/** 엔딩의 마지막 엽서 */
+	Ending
 };
 
 /** 스테이지를 만들고 규칙과 화면을 연결 */
@@ -46,11 +54,29 @@ public:
 	float GetMagnetRadius() const { return GetToolValue(TEXT("magnet")); }
 	/** 같은 종류가 빛나는 커서 주변 반경. 0이면 돋보기 없음 */
 	float GetMagnifierRadius() const { return GetToolValue(TEXT("magnifier")); }
+	/** 1분에 스스로 정리하는 수. 0이면 자동 분류기 없음 */
+	float GetSorterRate() const { return GetToolValue(TEXT("autosorter")) * Pace.GetBoost(); }
 	const FMdlStageDef& GetStage() const { return Database.Stages[StageIndex]; }
 	bool HasNextStage() const { return Database.Stages.IsValidIndex(StageIndex + 1); }
 	const FMdlPartDef& GetKind(int32 Kind) const { return Kinds[Kind]; }
 	AMdlPartPile* GetPile() const { return Pile; }
 	AMdlDrawerCabinet* GetCabinet() const { return Cabinet; }
+	AMdlHouse* GetHouse() const { return House; }
+	AMdlShowcase* GetShowcase() const { return Showcase; }
+	/** 반직선이 분류 트레이에 닿는지 */
+	bool TraceTray(const FVector& Origin, const FVector& Dir) const;
+	FVector GetTrayLocation() const;
+	bool HasTray() const;
+	void SetTrayHovered(bool bHovered);
+	/** 서랍에 넣은 결과를 화면에 반영. 손과 기계가 함께 사용 */
+	void StorePart(int32 Kind, const FTransform& From, EMdlDepositResult Result, float FlightTime);
+	/** 완성한 뒤의 클릭. 진열장으로 */
+	void OpenShowcase();
+	/** 완성한 집을 가까이 보여 주는 연출이 끝남 */
+	void SetTourDone() { bTourDone = true; }
+	bool IsTourDone() const { return bTourDone; }
+	/** 진열장에서의 클릭. 다음 주문 또는 엔딩 엽서로 */
+	void LeaveShowcase();
 	FText GetStageName() const;
 
 	/** 강화 화면에 보여 줄 도구. 효과를 만든 것만 */
@@ -68,6 +94,7 @@ public:
 	void CloseScreen();
 	/** 이 스테이지에서 새로 열린 도구. 첫 스테이지는 없음 */
 	TArray<const FMdlToolDef*> GetGiftTools() const;
+	TArray<FMdlKindRule> MakeRules() const;
 	/** 조작이 있었음을 알림. 자리 비운 시간을 빼는 데 사용 */
 	void NotifyAction() { bActed = true; }
 	void QuitGame();
@@ -91,6 +118,9 @@ private:
 	void HandleDrawerClosed(int32 Kind);
 	void HandlePartPlaced(int32 Order);
 	void HandleStepFinished(int32 Step);
+	void TickSorter(float DeltaSeconds);
+	void TickHouseLight(float DeltaSeconds);
+	UStaticMeshComponent* AddProp(const TCHAR* Name, const FVector& Location);
 #if !UE_BUILD_SHIPPING
 	/** -MdlAuto 실행. 자동 진행하며 화면을 저장하고 완성되면 종료 */
 	void TickAutoRun();
@@ -103,7 +133,20 @@ private:
 	UPROPERTY()
 	TObjectPtr<AMdlHouse> House;
 	UPROPERTY()
+	TObjectPtr<AMdlShowcase> Showcase;
+	UPROPERTY()
+	TObjectPtr<AMdlWorkbenchSet> Bench;
+	UPROPERTY()
+	TObjectPtr<UMdlMusic> Music;
+	/** 작업대 옆에 놓인 분류 트레이와 자동 분류기 */
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> TrayProp;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> SorterProp;
+	UPROPERTY()
 	TMap<FName, TObjectPtr<USoundBase>> Sounds;
+	UPROPERTY()
+	TObjectPtr<class UAudioComponent> Waterfall;
 
 	FMdlDatabase Database;
 	FMdlSortSession Session;
@@ -119,6 +162,11 @@ private:
 	FMdlBenchmark Benchmark;
 	bool bReady = false;
 	bool bFinished = false;
+	/** 모인 만큼 자동 분류기가 옮김 */
+	float SorterCharge = 0.f;
+	int32 SorterMoved = 0;
+	float HouseLight = 0.f;
+	bool bTourDone = false;
 	bool bAutoRun = false;
 	/** 자동 점검에서 강화 화면을 눌러 보는 순서 */
 	int32 AutoShopStep = 0;
@@ -126,6 +174,9 @@ private:
 	/** 엽서와 선물을 눌러 보는 순서 */
 	int32 AutoIntroStep = 0;
 	float AutoIntroTime = 0.f;
+	int32 AutoTourShots = 0;
+	bool bAutoFlipShot = false;
+	float AutoFlipTime = 0.f;
 	float AutoShopTime = 0.f;
 	float AutoSpeed = 1.f;
 	float NextShotTime = 1.f;

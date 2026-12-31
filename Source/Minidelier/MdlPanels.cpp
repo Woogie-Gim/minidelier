@@ -2,8 +2,11 @@
 
 #include "MdlData.h"
 #include "MdlGameMode.h"
+#include "Engine/Texture2D.h"
 #include "MdlSettings.h"
+#include "Slate/DeferredCleanupSlateBrush.h"
 #include "Styling/CoreStyle.h"
+#include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SBorder.h"
@@ -87,6 +90,22 @@ FVector2D MdlUi::GetCenter(const SWidget& Widget)
 	return FVector2D(Geometry.LocalToAbsolute(Geometry.GetLocalSize() * 0.5f));
 }
 
+TSharedRef<SWidget> MdlUi::MakeImage(const FString& Name, const FVector2D& Size)
+{
+	UTexture2D* Texture = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/UI/%s.%s"), *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Texture)
+	{
+		return SNullWidget::NullWidget;
+	}
+	const TSharedRef<ISlateBrushSource> Brush = FDeferredCleanupSlateBrush::CreateBrush(Texture, Size);
+	return SNew(SBox)
+		.WidthOverride(static_cast<float>(Size.X))
+		.HeightOverride(static_cast<float>(Size.Y))
+		[
+			SNew(SImage).Image_Lambda([Brush]() { return Brush->GetSlateBrush(); })
+		];
+}
+
 void SMdlPostcard::Construct(const FArguments& Args, AMdlGameMode* InMode)
 {
 	const FMdlStageDef& Stage = InMode->GetStage();
@@ -100,9 +119,10 @@ void SMdlPostcard::Construct(const FArguments& Args, AMdlGameMode* InMode)
 		MakeSheet(Paper, 880.f,
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[MdlUi::MakeText(17, FText::Format(FMdlStrings::Get(TEXT("postcard.number")), Stage.Number), FSlateColor(Ink))]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 30.f)[MdlUi::MakeText(40, InMode->GetStageName(), FSlateColor(Ink))]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f, 0.f, 20.f)[MdlUi::MakeText(36, InMode->GetStageName(), FSlateColor(Ink))]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 26.f)[MdlUi::MakeImage(TEXT("T_postcard_") + Stage.Id.ToString(), FVector2D(704.0, 396.0))]
 			+ SVerticalBox::Slot().AutoHeight()[Letter]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 32.f)[MdlUi::MakeText(19, FMdlStrings::Get(TEXT("rule.") + Stage.NewRule), FSlateColor(FLinearColor(0.32f, 0.1f, 0.04f)))]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 24.f)[MdlUi::MakeText(19, FMdlStrings::Get(TEXT("rule.") + Stage.NewRule), FSlateColor(FLinearColor(0.32f, 0.1f, 0.04f)))]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Button.ToSharedRef()])
 	];
 }
@@ -119,6 +139,7 @@ void SMdlGift::Construct(const FArguments& Args, AMdlGameMode* InMode)
 		Tools->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 26.f)
 		[
 			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 12.f)[MdlUi::MakeImage(TEXT("T_icon_") + Tool->Id.ToString(), FVector2D(220.0, 220.0))]
 			+ SVerticalBox::Slot().AutoHeight()[MdlUi::MakeText(38, FMdlStrings::Get(Tool->NameKey))]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f)[MdlUi::MakeText(22, FMdlStrings::Get(TEXT("gift.") + Tool->Id.ToString()))]
 			+ SVerticalBox::Slot().AutoHeight()[MdlUi::MakeText(17, Note, FSlateColor(FLinearColor(1.f, 0.78f, 0.25f)))]
@@ -143,6 +164,10 @@ void SMdlPause::Construct(const FArguments& Args, AMdlGameMode* InMode)
 	{
 		return FText::Format(FMdlStrings::Get(TEXT("pause.volume")), FMath::RoundToInt32(FMdlSettings::GetVolume() * 100.f));
 	});
+	const TAttribute<FText> Music = TAttribute<FText>::CreateLambda([]()
+	{
+		return FText::Format(FMdlStrings::Get(TEXT("pause.music")), FMath::RoundToInt32(FMdlSettings::GetMusicVolume() * 100.f));
+	});
 	const TAttribute<FText> Window = TAttribute<FText>::CreateLambda([]()
 	{
 		return FMdlStrings::Get(FMdlSettings::IsFullscreen() ? TEXT("pause.windowed") : TEXT("pause.fullscreen"));
@@ -162,9 +187,18 @@ void SMdlPause::Construct(const FArguments& Args, AMdlGameMode* InMode)
 				FMdlSettings::Save();
 				if (WeakMode.IsValid())
 				{
-					WeakMode->PlaySfx(TEXT("place"));
+					WeakMode->PlaySfx(TEXT("step"));
 				}
 			})
+		]
+		+ SVerticalBox::Slot().AutoHeight()[MdlUi::MakeText(20, Music)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f, 0.f, 30.f)
+		[
+			SNew(SSlider)
+			.IsFocusable(false)
+			.Value_Lambda([]() { return FMdlSettings::GetMusicVolume(); })
+			.OnValueChanged_Lambda([](float Value) { FMdlSettings::SetMusicVolume(Value); })
+			.OnMouseCaptureEnd_Lambda([]() { FMdlSettings::Save(); })
 		];
 	if (FMdlSettings::CanChangeWindow())
 	{
@@ -180,4 +214,45 @@ void SMdlPause::Construct(const FArguments& Args, AMdlGameMode* InMode)
 	})];
 
 	ChildSlot[MakeSheet(Dark, 560.f, Rows)];
+}
+
+void SMdlEnding::Construct(const FArguments& Args, AMdlGameMode* InMode)
+{
+	const TWeakObjectPtr<AMdlGameMode> WeakMode(InMode);
+	const TSharedRef<STextBlock> Letter = MdlUi::MakeText(24, FMdlStrings::Get(TEXT("ending.letter")), FSlateColor(Ink));
+	Letter->SetAutoWrapText(true);
+	Letter->SetJustification(ETextJustify::Left);
+	const TAttribute<FText> Reset = TAttribute<FText>::CreateLambda([this]()
+	{
+		return FMdlStrings::Get(bAskedReset ? TEXT("ending.reset_sure") : TEXT("ending.reset"));
+	});
+
+	ChildSlot
+	[
+		MakeSheet(Paper, 880.f,
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 26.f)[MdlUi::MakeText(36, FMdlStrings::Get(TEXT("ending.title")), FSlateColor(Ink))]
+			+ SVerticalBox::Slot().AutoHeight()[Letter]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 26.f)[MdlUi::MakeText(19, FMdlStrings::Get(TEXT("ending.thanks")), FSlateColor(FLinearColor(0.32f, 0.1f, 0.04f)))]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth()[MdlUi::MakeButton(FMdlStrings::Get(TEXT("ending.stay")), CloseScreen(InMode))]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(16.f, 0.f)[MdlUi::MakeButton(FMdlStrings::Get(TEXT("pause.quit")), [WeakMode]()
+				{
+					if (WeakMode.IsValid())
+					{
+						WeakMode->QuitGame();
+					}
+				})]
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 16.f, 0.f, 0.f)[MdlUi::MakeButton(Reset, [this, WeakMode]()
+			{
+				if (bAskedReset && WeakMode.IsValid())
+				{
+					WeakMode->ResetProgress();
+				}
+				bAskedReset = true;
+			})])
+	];
 }

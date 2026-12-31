@@ -1,5 +1,7 @@
 #include "MdlGameMode.h"
 
+#include "Components/AudioComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
@@ -8,9 +10,11 @@
 #include "MdlDrawerCabinet.h"
 #include "MdlHouse.h"
 #include "MdlHud.h"
+#include "MdlMusic.h"
 #include "MdlPartPile.h"
 #include "MdlSaveGame.h"
 #include "MdlSettings.h"
+#include "MdlShowcase.h"
 #include "MdlWorkbenchPawn.h"
 #include "MdlWorkbenchSet.h"
 #include "Misc/CommandLine.h"
@@ -20,6 +24,15 @@
 #include "UnrealClient.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMdl, Log, All);
+
+namespace
+{
+	const FVector TrayHalf(11.0, 13.0, 1.8);
+	/** 집마다 불이 켜질 때의 음 */
+	constexpr float LightNotes[] = { 0.f, 2.f, 4.f, 7.f, 9.f, 12.f, 14.f };
+	constexpr float SorterFlight = 0.8f;
+	const FVector ShowcaseLocation(4000.0, 0.0, 0.0);
+}
 
 #if !UE_BUILD_SHIPPING
 namespace
@@ -162,7 +175,7 @@ void AMdlGameMode::StartPlay()
 	}
 #endif
 
-	Session.Init(Counts, Database.GetBaseHandCapacity(), Stage.HouseSteps);
+	Session.Init(Counts, Database.GetBaseHandCapacity(), Stage.HouseSteps, MakeRules());
 	if (Save)
 	{
 		Save->Read(Database, Stage, Session, Upgrades);
@@ -177,6 +190,20 @@ void AMdlGameMode::StartPlay()
 	}
 #endif
 
+#if !UE_BUILD_SHIPPING
+	int32 LeftPerKind = 0;
+	if (!Save && FParse::Value(CommandLine, TEXT("MdlLeft="), LeftPerKind))
+	{
+		// 끝부분 점검. 종류마다 몇 개씩만 남김
+		TArray<int32> Filled;
+		for (const int32 Count : Counts)
+		{
+			Filled.Add(FMath::Max(0, Count - LeftPerKind));
+		}
+		Session.Restore(Filled, 0);
+	}
+#endif
+
 	TArray<int32> InPile;
 	TArray<int32> DoneKinds;
 	for (int32 Kind = 0; Kind < Kinds.Num(); ++Kind)
@@ -188,33 +215,52 @@ void AMdlGameMode::StartPlay()
 		}
 	}
 
-	for (const TCHAR* Name : { TEXT("pick"), TEXT("place"), TEXT("wrong"), TEXT("drop"), TEXT("close"), TEXT("build"), TEXT("step"), TEXT("complete") })
+	TArray<FString> SoundNames = { TEXT("pick"), TEXT("wrong"), TEXT("nudge"), TEXT("drop"), TEXT("flip"), TEXT("close"), TEXT("build"), TEXT("step"), TEXT("complete"),
+		TEXT("postcard"), TEXT("gift"), TEXT("buy"), TEXT("tray"), TEXT("sorter"), TEXT("light"), TEXT("waterfall") };
+	for (const FMdlPartDef& Kind : Kinds)
 	{
-		const FString Path = FString::Printf(TEXT("/Game/Audio/Temp/sfx_%s.sfx_%s"), Name, Name);
-		if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, *Path))
+		SoundNames.AddUnique(TEXT("place_") + Kind.Sound.ToString());
+	}
+	for (const FString& Name : SoundNames)
+	{
+		if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/Audio/sfx_%s.sfx_%s"), *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet))
 		{
-			Sounds.Add(FName(Name), Sound);
+			Sounds.Add(FName(*Name), Sound);
 		}
 	}
 
 	UWorld* World = GetWorld();
-	World->SpawnActor<AMdlWorkbenchSet>();
+	Bench = World->SpawnActor<AMdlWorkbenchSet>();
+	Bench->Setup(Stage.ViewDistance * 0.3, true);
 	Pile = World->SpawnActor<AMdlPartPile>();
-	Pile->Build(Kinds, InPile, Stage.PileSeed);
+	Pile->Build(Kinds, InPile, Stage.PileSeed, Stage.PileCenter, Stage.PileHalf);
 	Cabinet = World->SpawnActor<AMdlDrawerCabinet>();
-	Cabinet->Build(Kinds, Counts);
+	Cabinet->Build(Kinds, Counts, Stage.CabinetRows, Stage.CabinetPitch);
 	for (int32 Kind = 0; Kind < Kinds.Num(); ++Kind)
 	{
 		if (Session.GetDeposited(Kind) > 0)
 		{
-			Cabinet->Fill(Kind, Session.GetDeposited(Kind));
+			Cabinet->Fill(Kind, Session.GetDeposited(Kind), Session.IsKindComplete(Kind));
 		}
 	}
 	Cabinet->OnDrawerClosed.AddUObject(this, &AMdlGameMode::HandleDrawerClosed);
-	House = World->SpawnActor<AMdlHouse>(FVector(-6.0, -72.0, 0.0), FRotator::ZeroRotator);
+	House = World->SpawnActor<AMdlHouse>(FVector(Stage.HouseLocation, 0.0), FRotator::ZeroRotator);
 	House->Build(Kinds, Database.Houses.FindChecked(Stage.Id));
 	House->Restore(DoneKinds, Session.GetHouseStep());
-	bFinished = Session.IsStageComplete();
+	bFinished = bTourDone = Session.IsStageComplete();
+	HouseLight = bFinished ? 1.f : 0.f;
+	House->SetLight(HouseLight);
+	Bench->SetEvening(HouseLight);
+	TrayProp = AddProp(TEXT("tool_tray"), GetTrayLocation());
+	SorterProp = AddProp(TEXT("tool_autosorter"), FVector(6.0, Stage.HouseLocation.Y - Database.Houses.FindChecked(Stage.Id).BaseRadius - 18.0, 0.0));
+	ApplyUpgrades();
+	// 열 때 끊기지 않게 미리 만들어 숨겨 둠
+	Showcase = World->SpawnActor<AMdlShowcase>(ShowcaseLocation, FRotator::ZeroRotator);
+	Showcase->Build(Database, StageIndex + 1);
+	Showcase->SetShown(false);
+	Showcase->OnLight.AddLambda([this](int32 Index) { PlaySfx(TEXT("light"), FMath::Pow(2.f, LightNotes[Index % 7] / 12.f)); });
+	Music = NewObject<UMdlMusic>(this);
+	Music->Start(Stage.Number - 1);
 	House->OnPartPlaced.AddUObject(this, &AMdlGameMode::HandlePartPlaced);
 	House->OnStepFinished.AddUObject(this, &AMdlGameMode::HandleStepFinished);
 	Pace.Init(Save ? Save->ActiveSeconds : 0.f, Stage.AverageMinutes, Database.Tuning.IdleSeconds, Database.Tuning.BoostPerMinute);
@@ -257,7 +303,7 @@ void AMdlGameMode::CloseScreen()
 	if (Screen == EMdlScreen::Postcard && !GetGiftTools().IsEmpty())
 	{
 		Screen = EMdlScreen::Gift;
-		PlaySfx(TEXT("step"));
+		PlaySfx(TEXT("gift"));
 		return;
 	}
 	if (Screen == EMdlScreen::Postcard || Screen == EMdlScreen::Gift)
@@ -270,12 +316,47 @@ void AMdlGameMode::CloseScreen()
 				BuyTool(Tool->Id);
 			}
 		}
-		PlaySfx(TEXT("drop"));
+		PlaySfx(TEXT("postcard"));
 		BeginPlayStage();
 		SaveProgress();
 		return;
 	}
+	if (Screen == EMdlScreen::Ending)
+	{
+		// 저장은 그대로 두어 완성한 집을 다시 볼 수 있음
+		Screen = EMdlScreen::Showcase;
+		return;
+	}
 	Screen = EMdlScreen::None;
+}
+
+void AMdlGameMode::OpenShowcase()
+{
+	if (!bFinished || Screen != EMdlScreen::None)
+	{
+		return;
+	}
+	Showcase->SetShown(true);
+	Showcase->StartLights(!HasNextStage());
+	Screen = EMdlScreen::Showcase;
+	PlaySfx(TEXT("postcard"));
+}
+
+void AMdlGameMode::LeaveShowcase()
+{
+	if (Screen != EMdlScreen::Showcase)
+	{
+		return;
+	}
+	if (HasNextStage())
+	{
+		GoToStage(StageIndex + 1);
+	}
+	else if (Showcase->IsDone())
+	{
+		Screen = EMdlScreen::Ending;
+		PlaySfx(TEXT("postcard"));
+	}
 }
 
 void AMdlGameMode::SetShopOpen(bool bOpen)
@@ -323,7 +404,7 @@ float AMdlGameMode::GetToolValue(FName Id) const
 TArray<const FMdlToolDef*> AMdlGameMode::GetShopTools() const
 {
 	TArray<const FMdlToolDef*> Result;
-	for (const TCHAR* Id : { TEXT("palm"), TEXT("tweezers"), TEXT("magnet"), TEXT("magnifier") })
+	for (const TCHAR* Id : { TEXT("palm"), TEXT("tweezers"), TEXT("magnet"), TEXT("magnifier"), TEXT("tray"), TEXT("autosorter") })
 	{
 		if (const FMdlToolDef* Tool = Database.FindTool(Id))
 		{
@@ -354,13 +435,124 @@ bool AMdlGameMode::BuyTool(FName Id)
 	}
 	Session.SetCoins(Coins);
 	ApplyUpgrades();
-	PlaySfx(TEXT("step"));
+	PlaySfx(TEXT("buy"));
 	return true;
 }
 
 void AMdlGameMode::ApplyUpgrades()
 {
 	Session.SetHandCapacity(FMath::RoundToInt32(GetToolValue(TEXT("palm"))));
+	Session.SetMixLimit(FMath::RoundToInt32(GetToolValue(TEXT("tray"))));
+	if (TrayProp)
+	{
+		TrayProp->SetVisibility(HasTray());
+	}
+	if (SorterProp)
+	{
+		SorterProp->SetVisibility(GetSorterRate() > 0.f);
+	}
+}
+
+TArray<FMdlKindRule> AMdlGameMode::MakeRules() const
+{
+	return FMdlSortRules::Make(Kinds);
+}
+
+UStaticMeshComponent* AMdlGameMode::AddProp(const TCHAR* Name, const FVector& Location)
+{
+	UStaticMeshComponent* Prop = NewObject<UStaticMeshComponent>(Bench);
+	Prop->SetStaticMesh(MdlVisual::LoadFurniture(Name));
+	Prop->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Prop->SetupAttachment(Bench->GetRootComponent());
+	Prop->SetRelativeLocation(Location);
+	Prop->RegisterComponent();
+	return Prop;
+}
+
+FVector AMdlGameMode::GetTrayLocation() const
+{
+	const FMdlStageDef& Stage = GetStage();
+	return FVector(6.0, Stage.PileCenter.Y + Stage.PileHalf.Y + 20.0, 0.0);
+}
+
+bool AMdlGameMode::HasTray() const
+{
+	return GetToolValue(TEXT("tray")) > 0.f;
+}
+
+bool AMdlGameMode::TraceTray(const FVector& Origin, const FVector& Dir) const
+{
+	double Distance = 0.0;
+	return HasTray() && MdlVisual::RayBox(Origin, Dir, GetTrayLocation() + FVector(0.0, 0.0, TrayHalf.Z), FQuat::Identity, TrayHalf, Distance);
+}
+
+void AMdlGameMode::SetTrayHovered(bool bHovered)
+{
+	TrayProp->SetCustomPrimitiveDataFloat(MdlVisual::Glow, bHovered ? 0.7f : 0.f);
+}
+
+void AMdlGameMode::StorePart(int32 Kind, const FTransform& From, EMdlDepositResult Result, float FlightTime)
+{
+	Cabinet->Receive(Kind, From, FlightTime);
+	if (Result == EMdlDepositResult::KindCompleted || Result == EMdlDepositResult::StageCompleted)
+	{
+		// 짝이 있으면 둘이 함께 닫힘
+		Cabinet->Close(Kind);
+		if (Session.GetPartner(Kind) != INDEX_NONE)
+		{
+			Cabinet->Close(Session.GetPartner(Kind));
+		}
+	}
+}
+
+void AMdlGameMode::TickSorter(float DeltaSeconds)
+{
+	const float Rate = GetSorterRate();
+	// 자리를 비운 동안에는 쉼
+	if (Rate <= 0.f || Pace.IsIdle())
+	{
+		return;
+	}
+	SorterCharge += DeltaSeconds * Rate / 60.f;
+	while (SorterCharge >= 1.f)
+	{
+		SorterCharge -= 1.f;
+		TArray<int32> Choices;
+		for (int32 Kind = 0; Kind < Session.GetNumKinds(); ++Kind)
+		{
+			if (Session.CanAutoSort(Kind) && Pile->FindTopmost(Kind) != INDEX_NONE)
+			{
+				Choices.Add(Kind);
+			}
+		}
+		if (Choices.IsEmpty())
+		{
+			return;
+		}
+		const int32 Kind = Choices[FMath::RandHelper(Choices.Num())];
+		const FTransform From = Pile->Take(Pile->FindTopmost(Kind));
+		StorePart(Kind, From, Session.AutoSort(Kind), SorterFlight);
+		++SorterMoved;
+		PlaySfx(TEXT("sorter"), FMath::FRandRange(0.95f, 1.05f), 0.6f);
+	}
+}
+
+void AMdlGameMode::TickHouseLight(float DeltaSeconds)
+{
+	if (bFinished && HouseLight < 1.f)
+	{
+		HouseLight = FMath::Min(1.f, HouseLight + DeltaSeconds / 2.f);
+		House->SetLight(HouseLight);
+		Bench->SetEvening(HouseLight);
+	}
+	if (bFinished && House->HasWater() && !Waterfall && Sounds.Contains(TEXT("waterfall")))
+	{
+		Waterfall = UGameplayStatics::SpawnSound2D(this, Sounds[TEXT("waterfall")], 0.5f, 1.f, 0.f, nullptr, false, false);
+	}
+	if (Waterfall)
+	{
+		Waterfall->SetVolumeMultiplier(FMath::Max(0.001f, 0.5f * HouseLight * FMdlSettings::GetVolume()));
+	}
 }
 
 #if !UE_BUILD_SHIPPING
@@ -431,6 +623,15 @@ void AMdlGameMode::Tick(float DeltaSeconds)
 		Pile->SetLastGlow(Session.GetRemaining() <= Database.Tuning.LastPartsGlow);
 	}
 	bActed = false;
+	if (bReady)
+	{
+		if (!IsScreenOpen() && !Session.IsStageComplete() && !Benchmark.IsRunning())
+		{
+			TickSorter(DeltaSeconds);
+		}
+		TickHouseLight(DeltaSeconds);
+		Music->Tick(DeltaSeconds, bFinished ? 1.f : static_cast<float>(Session.GetHouseStep()) / Session.GetHouseSteps());
+	}
 	if (bReady && Benchmark.IsRunning())
 	{
 		Benchmark.Tick(*this);
@@ -552,13 +753,46 @@ void AMdlGameMode::TickAutoRun()
 		UE_LOG(LogMdl, Display, TEXT("자동 진행 완성: %.1f초"), Now);
 	}
 
+	if (Pawn && Pawn->IsFlipped() && !bAutoFlipShot)
+	{
+		AutoFlipTime = AutoFlipTime > 0.f ? AutoFlipTime : Now;
+		if (Now > AutoFlipTime + 0.6f)
+		{
+			bAutoFlipShot = true;
+			Shoot(TEXT("flip"));
+		}
+	}
+	if (bFinished && !bTourDone && AutoTourShots < 2 && Now > FinishTime + (AutoTourShots == 0 ? 3.f : 5.5f))
+	{
+		Shoot(FString::Printf(TEXT("tour%d"), ++AutoTourShots));
+	}
+	if (bFinished && bTourDone && Screen == EMdlScreen::None && AutoTourShots < 3 && Now > FinishTime + 7.f + 0.7f * AutoSpeed)
+	{
+		AutoTourShots = 3;
+		Shoot(TEXT("after_tour"));
+		return;
+	}
+	if (bFinished && bTourDone && Screen == EMdlScreen::None && AutoTourShots == 3)
+	{
+		UE_LOG(LogMdl, Display, TEXT("진열장 열기: 완성 %.1f초 뒤"), Now - FinishTime);
+		OpenShowcase();
+		FinishTime = Now;
+		NextShotTime = Now + 4.f * AutoSpeed;
+	}
+	if (Screen == EMdlScreen::Showcase && !HasNextStage() && Showcase->IsDone() && Now > FinishTime + 14.f * AutoSpeed)
+	{
+		LeaveShowcase();
+		NextShotTime = Now + AutoSpeed;
+		FinishTime = Now;
+	}
+
 	int32 QuitAt = 0;
 	const bool bQuit = FParse::Value(FCommandLine::Get(), TEXT("MdlQuitAt="), QuitAt) && Session.GetRemaining() <= QuitAt;
-	if (bQuit || (bFinished && Now > FinishTime + 3.f * AutoSpeed) || Now > 900.f)
+	if (bQuit || (Screen == EMdlScreen::Ending && Now > FinishTime + 3.f * AutoSpeed) || (Screen == EMdlScreen::Showcase && HasNextStage() && Now > FinishTime + 6.f * AutoSpeed) || Now > 2400.f)
 	{
 		UE_LOG(LogMdl, Display, TEXT("자동 진행 종료: %d스테이지 완성 %s, 제자리 부품 %d/%d, 남은 %d, 코인 %d"), Number, bFinished ? TEXT("예") : TEXT("아니오"), House->CountInPlace(), Session.GetTotal(), Session.GetRemaining(), Session.GetCoins());
-		UE_LOG(LogMdl, Display, TEXT("손 %d개: %s"), Session.GetHandCapacity(), Pawn ? *Pawn->GetAutoReport() : TEXT("없음"));
-		if (bFinished && !bQuit && HasNextStage())
+		UE_LOG(LogMdl, Display, TEXT("손 %d개: %s, 자동 분류기 %d개"), Session.GetHandCapacity(), Pawn ? *Pawn->GetAutoReport() : TEXT("없음"), SorterMoved);
+		if (bFinished && !bQuit && HasNextStage() && !FParse::Param(FCommandLine::Get(), TEXT("MdlOne")))
 		{
 			GoToStage(StageIndex + 1);
 			bAutoRun = false;

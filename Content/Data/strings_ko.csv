@@ -1,14 +1,85 @@
 Key,Text
+part.brick,벽돌
+part.brick_red,빨간 벽돌
+part.brick_m,긴 벽돌
+part.brick_s,짧은 벽돌
+part.tower_white,하얀 탑돌
+part.tower_red,빨간 탑돌
+part.cube,네모 돌
+part.cube_white,하얀 네모 돌
+part.rock,바위
+part.disc,둥근 디딤돌
+part.paver_m,큰 바닥돌
+part.paver_s,작은 바닥돌
+part.plaster_l,긴 회벽
+part.plaster_m,짧은 회벽
+part.rooftile,붉은 기와
+part.tile_f,암키와
+part.tile_m,수키와
+part.plank,널빤지
+part.plank_red,빨간 널빤지
+part.plank_blue,파란 널빤지
+part.timber_l,긴 각목
+part.timber_m,짧은 각목
+part.stick,막대
+part.log_brown,갈색 통나무
+part.log_cream,크림색 통나무
+part.door_l,왼쪽 창호 문
+part.door_r,오른쪽 창호 문
+part.window_l,큰 창문
+part.window_m,작은 창문
+part.shutter,덧문
+part.glass_pane,온실 유리
+part.glass_crack,금 간 유리
+part.iron_bar,쇠 막대
+part.rail,난간
+part.plate_anchor,닻 표지판
+part.plate_star,별 표지판
+part.awning_red,빨간 차양
+part.awning_cream,크림색 차양
+part.lamp,등불
+part.buoy,구명 튜브
+part.barrel,나무통
+part.barrel_brown,갈색 나무통
+part.crate,나무 상자
+part.sack,자루
+part.jar,장독
+part.jar_lid,장독 뚜껑
+part.pot,화분
+part.disc_yellow,짚단
+part.cone,올리브 나무
+part.cone_green,초록 나무
+part.cone_orange,단풍 나무
+part.bush,꽃덤불
+part.ball_green,연두 덤불
+part.flower_lilac,라일락
+part.fern,고사리
+part.ball,유리 구슬등
+part.ball_red,빨간 열매
+part.persimmon,감
+part.loaf,긴 빵
+part.bun,둥근 빵
 stage.brick_well,벽돌 우물
 stage.brick_well.postcard,이 엽서를 읽는다면 공방의 새 주인이겠군요. 작은 우물부터 지어 보세요. 저도 처음에는 연습 삼아 이걸 지었답니다.
-part.brick,벽돌
-part.cube,네모 돌
-part.plank,널빤지
-part.stick,막대
-part.disc,둥근 판
-part.barrel,나무통
-part.cone,고깔
-part.ball,구슬
+stage.country_cabin,시골 오두막
+stage.country_cabin.postcard,어릴 적 방학이면 늘 가던 시골집이 있어요. 지금은 사라졌지만 한 번만 다시 보고 싶어요.
+stage.alley_bakery,골목 빵집
+stage.alley_bakery.postcard,학교 앞 골목 빵집이 지난달에 문을 닫았어요. 마지막 날 산 단팥빵이 자꾸 생각나요. 그 가게를 책상 위에 두고 싶습니다.
+stage.hanok,마당 있는 한옥
+stage.hanok.postcard,이사한 지 벌써 십 년인데 아이들은 아직도 마당의 감나무 이야기를 해요. 가을이면 온 가족이 감을 따던 그 집을 부탁드려요.
+stage.lighthouse,바닷가 등대
+stage.lighthouse.postcard,삼십 년 동안 등대에서 일했습니다. 이제는 불이 꺼졌지만 밤이면 습관처럼 창밖을 봅니다. 한 번만 더 불을 켜 주시겠습니까.
+stage.greenhouse,유리 온실
+stage.greenhouse.postcard,식물원이 헐리기 전에 찍은 사진 한 장을 함께 보냅니다. 금 간 유리도 버리지 말아 주세요. 모종을 덮는 데 쓰던 소중한 것이에요.
+stage.cliff,폭포 절벽 집
+stage.cliff.postcard,폭포 소리가 들리는 절벽 위에 집 한 채를 지어 주세요. 서두르지 않아도 됩니다. 당신이라면 끝까지 지을 줄 알았습니다.
+rule.shape,모양이 같은 부품끼리 같은 서랍에 넣어요
+rule.color,모양이 같아도 색이 다르면 다른 서랍에 넣어요
+rule.size,모양과 색이 같아도 크기가 다르면 다른 서랍에 넣어요
+rule.pair,짝이 되는 두 부품은 나란한 서랍에 나눠 넣어요. 둘 다 차야 함께 닫혀요
+rule.mark,똑같아 보이는 표지판은 F 키로 뒤집어 뒷면 표식을 확인해요
+rule.crack,금이 간 유리는 골라서 다른 서랍에 넣어요
+rule.all,지금까지 배운 규칙이 모두 섞여 있어요
 tool.palm,손바닥
 tool.tweezers,핀셋
 tool.magnet,자석
@@ -18,22 +89,8 @@ tool.autosorter,자동 분류기
 hud.remaining,남은 부품 {0}
 hud.coins,코인 {0}
 hud.complete,{0} 완성!
-stage.country_cabin,시골 오두막
-stage.country_cabin.postcard,어릴 적 방학이면 늘 가던 시골집이 있어요. 지금은 사라졌지만 한 번만 다시 보고 싶어요.
-part.brick_red,빨간 벽돌
-part.log_brown,갈색 통나무
-part.log_cream,크림색 통나무
-part.plank_red,빨간 널빤지
-part.plank_blue,파란 널빤지
-part.disc_yellow,노란 둥근 판
-part.barrel_brown,갈색 나무통
-part.cone_green,초록 고깔
-part.cone_orange,주황 고깔
-part.ball_red,빨간 구슬
-part.ball_green,연두 구슬
-part.cube_white,하얀 네모 돌
-hud.next,클릭하면 다음 스테이지로 가요
-hud.last,다음 스테이지는 준비 중이에요. R 키를 누르면 처음부터 다시 시작해요
+hud.next,클릭하면 진열장으로 가요
+hud.last,클릭하면 진열장으로 가요
 hud.shop,강화 (Tab)
 shop.title,도구 강화
 shop.close,Tab 키를 누르거나 바깥을 클릭하면 닫혀요
@@ -52,8 +109,6 @@ shop.short,{0} 코인 (부족 {1})
 shop.effect.magnifier,같은 종류가 빛나는 범위
 shop.value.magnifier,주변 {0}cm
 shop.value.magnifier.2,전체
-rule.shape,모양이 같은 부품끼리 같은 서랍에 넣어요
-rule.color,모양이 같아도 색이 다르면 다른 서랍에 넣어요
 postcard.number,{0}번째 주문
 postcard.start,부품 상자 열기
 gift.title,선물 상자가 도착했어요
@@ -64,7 +119,7 @@ gift.need_tool,{0} {1}단계를 사면 무료로 받아요
 gift.magnet,집은 부품 주변의 같은 종류를 함께 끌어와요
 gift.magnifier,손에 든 것과 같은 종류가 빛나요
 pause.title,잠시 쉬는 중
-pause.volume,소리 {0}%
+pause.volume,효과음 {0}%
 pause.fullscreen,전체 화면으로 바꾸기
 pause.windowed,창 화면으로 바꾸기
 pause.resume,계속하기
@@ -73,3 +128,19 @@ shop.max,모두 강화했어요
 shop.locked,잠김
 shop.need_stage,스테이지 {0}부터 열려요
 shop.need_tool,{0} {1}단계를 사면 열려요
+showcase.next,클릭하면 다음 주문을 받아요
+showcase.ending,집 일곱 채에 차례로 불이 켜져요
+shop.effect.tray,섞어 드는 종류
+shop.value.tray,{0}종류
+shop.effect.autosorter,1분에 정리하는 수
+shop.value.autosorter,{0}개
+gift.tray,여러 종류를 섞어 들고 트레이를 클릭하면 알맞은 서랍으로 나눠 넣어요. 표지판과 유리는 직접 넣어요
+gift.autosorter,작업하는 동안 부품을 스스로 정리해요. 표지판과 유리는 직접 넣어요
+pause.music,배경음악 {0}%
+ending.title,새 엽서가 도착했어요
+ending.letter,마지막 집은 제가 언젠가 살고 싶었던 곳입니다. 이름을 적지 않았는데도 끝까지 지어 주셨네요. 진열장에 불이 모두 켜진 것을 멀리서 보았습니다. 이제 이 공방은 온전히 당신의 것입니다. 곧 새 주문이 도착할 거예요. 전 주인 드림.
+ending.thanks,끝까지 함께해 주셔서 고마워요
+ending.stay,진열장 더 보기
+ending.reset,처음부터 다시 시작하기
+ending.reset_sure,저장이 지워져요. 한 번 더 클릭하면 시작해요
+showcase.letter,새 엽서가 도착했어요. 클릭하면 열어 봐요

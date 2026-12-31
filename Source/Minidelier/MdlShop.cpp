@@ -140,14 +140,15 @@ TSharedRef<SWidget> SMdlShop::MakeCard(const FMdlToolDef& Tool)
 			SNew(SBorder)
 			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
 			.BorderBackgroundColor(FLinearColor(0.07f, 0.07f, 0.08f))
-			.Padding(FMargin(20.f, 24.f))
+			.Padding(FMargin(20.f, 14.f))
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[MakeText(28, FMdlStrings::Get(Tool.NameKey))]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 18.f)[MakeText(17, Level, FSlateColor(Dim))]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[MdlUi::MakeImage(TEXT("T_icon_") + Tool.Id.ToString(), FVector2D(104.0, 104.0))]
+				+ SVerticalBox::Slot().AutoHeight()[MakeText(26, FMdlStrings::Get(Tool.NameKey))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 2.f, 0.f, 8.f)[MakeText(16, Level, FSlateColor(Dim))]
 				+ SVerticalBox::Slot().AutoHeight()[MakeText(17, FMdlStrings::Get(TEXT("shop.effect.") + Tool.Id.ToString()), FSlateColor(Dim))]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f, 0.f, 18.f)[MakeText(24, Change)]
-				+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(64.f).VAlign(VAlign_Center)[MakeText(17, Lock, FSlateColor(Gold))]]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 2.f, 0.f, 4.f)[MakeText(22, Change)]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(50.f).VAlign(VAlign_Center)[MakeText(17, Lock, FSlateColor(Gold))]]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
 					SAssignNew(Button, SButton)

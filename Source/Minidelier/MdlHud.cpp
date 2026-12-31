@@ -5,10 +5,12 @@
 #include "Framework/Application/SlateApplication.h"
 #include "MdlGameMode.h"
 #include "MdlPanels.h"
+#include "MdlShowcase.h"
 #include "MdlShop.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SDPIScaler.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
@@ -75,6 +77,12 @@ void AMdlHud::BeginPlay()
 		return TAttribute<EVisibility>::CreateLambda([WeakMode, Screen]() { return WeakMode.IsValid() && WeakMode->GetScreen() == Screen ? EVisibility::Visible : EVisibility::Collapsed; });
 	};
 
+	const TAttribute<EVisibility> OnBench = TAttribute<EVisibility>::CreateLambda([WeakMode]()
+	{
+		const bool bAway = WeakMode.IsValid() && (WeakMode->GetScreen() == EMdlScreen::Showcase || WeakMode->GetScreen() == EMdlScreen::Ending);
+		return bAway ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible;
+	});
+
 	LastCoins = GameMode->GetSession().GetCoins();
 	Root = SNew(SDPIScaler)
 		.Visibility(EVisibility::SelfHitTestInvisible)
@@ -92,12 +100,16 @@ void AMdlHud::BeginPlay()
 			.Visibility(EVisibility::SelfHitTestInvisible)
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(36.f, 28.f)
 			[
-				MakeHudText(34, Number(TEXT("hud.remaining"), [](const FMdlSortSession& Session) { return Session.GetRemaining(); }))
+				SNew(SBox)
+				.Visibility(OnBench)
+				[
+					MakeHudText(34, Number(TEXT("hud.remaining"), [](const FMdlSortSession& Session) { return Session.GetRemaining(); }))
+				]
 			]
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(36.f, 28.f)
 			[
 				SNew(SVerticalBox)
-				.Visibility(EVisibility::SelfHitTestInvisible)
+				.Visibility(OnBench)
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)[Coins]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, 8.f, 0.f, 0.f)
 				[
@@ -137,13 +149,14 @@ void AMdlHud::BeginPlay()
 					]
 				]
 			]
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 24.f)
+			// 집은 왼쪽에 있으므로 오른쪽에 둠
+			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 36.f, 36.f)
 			[
 				SNew(SBorder)
 				.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
 				.BorderBackgroundColor(FLinearColor(0.f, 0.f, 0.f, 0.55f))
 				.Padding(FMargin(60.f, 30.f))
-				.Visibility_Lambda([WeakMode]() { return WeakMode.IsValid() && WeakMode->IsFinished() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				.Visibility_Lambda([WeakMode]() { return WeakMode.IsValid() && WeakMode->IsFinished() && WeakMode->IsTourDone() && !WeakMode->IsScreenOpen() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
@@ -175,6 +188,25 @@ void AMdlHud::BeginPlay()
 			[
 				SNew(SMdlPause, GameMode)
 				.Visibility(ShowOn(EMdlScreen::Pause))
+			]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 40.f)
+			[
+				// 진열장에서는 화면 어디든 클릭할 수 있게 안내만 띄움
+				SNew(SBox)
+				.Visibility_Lambda([WeakMode]() { return WeakMode.IsValid() && WeakMode->GetScreen() == EMdlScreen::Showcase ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				[
+					MakeHudText(24, TAttribute<FText>::CreateLambda([WeakMode]()
+					{
+						const bool bEnding = WeakMode.IsValid() && !WeakMode->HasNextStage();
+						const bool bLit = WeakMode.IsValid() && WeakMode->GetShowcase() && WeakMode->GetShowcase()->IsDone();
+						return FMdlStrings::Get(!bEnding ? TEXT("showcase.next") : bLit ? TEXT("showcase.letter") : TEXT("showcase.ending"));
+					}))
+				]
+			]
+			+ SOverlay::Slot()
+			[
+				SNew(SMdlEnding, GameMode)
+				.Visibility(ShowOn(EMdlScreen::Ending))
 			]
 		];
 	Viewport->AddViewportWidgetContent(Root.ToSharedRef());

@@ -4,23 +4,22 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
-#include "Materials/MaterialInstanceDynamic.h"
 
 namespace
 {
-	constexpr double DrawerPitch = 15.0;
-	constexpr double TrayWidth = 13.6;
-	constexpr double TrayLength = 21.0;
 	constexpr double FrontX = 24.0;
-	constexpr double BodyFrontX = 45.0;
-	constexpr double BodyDepth = 26.0;
+	/** 여러 줄일 때 뒤로 가는 간격과 높아지는 정도 */
+	constexpr double RowGap = 30.0;
+	constexpr double RowRise = 8.0;
 	constexpr double BodyHeight = 12.0;
-	constexpr double TrayWall = 0.6;
+	/** 모델의 크기 */
+	constexpr double TrayMeshLength = 15.0;
+	constexpr double BodyMeshDepth = 14.0;
+	constexpr double BodyMeshWidth = 13.0;
+	constexpr double TrayWall = 0.8;
 	constexpr double TrayWallHeight = 4.6;
-	constexpr float DrawerFlightTime = 0.16f;
 	constexpr float CloseDelay = 0.12f;
 	constexpr float CloseDuration = 0.26f;
-	constexpr float FloorShade = 0.10f;
 }
 
 AMdlDrawerCabinet::AMdlDrawerCabinet()
@@ -29,80 +28,98 @@ AMdlDrawerCabinet::AMdlDrawerCabinet()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 
-UStaticMeshComponent* AMdlDrawerCabinet::AddBox(USceneComponent* Parent, const FVector& Center, const FVector& Size, float Shade, bool bCollision)
+UStaticMeshComponent* AMdlDrawerCabinet::AddMesh(USceneComponent* Parent, const TCHAR* Name, const FVector& Location, const FVector& Scale, bool bCollision)
 {
-	UStaticMeshComponent* Box = NewObject<UStaticMeshComponent>(this);
-	Box->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
-	Box->SetCollisionProfileName(bCollision ? TEXT("BlockAll") : TEXT("NoCollision"));
-	Box->SetupAttachment(Parent);
-	Box->SetRelativeLocation(Center);
-	Box->SetRelativeScale3D(Size / 100.0);
-	Box->RegisterComponent();
-	Box->CreateDynamicMaterialInstance(0, MdlVisual::GetPartMaterial())->SetVectorParameterValue(TEXT("Color"), FLinearColor(Shade, Shade, Shade));
-	return Box;
+	UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this);
+	Mesh->SetStaticMesh(MdlVisual::LoadFurniture(Name));
+	Mesh->SetCollisionProfileName(bCollision ? TEXT("BlockAll") : TEXT("NoCollision"));
+	Mesh->SetupAttachment(Parent);
+	Mesh->SetRelativeLocation(Location);
+	Mesh->SetRelativeScale3D(Scale);
+	Mesh->RegisterComponent();
+	MdlVisual::SetupMaterial(*Mesh);
+	return Mesh;
 }
 
-void AMdlDrawerCabinet::Build(const TArray<FMdlPartDef>& InKinds, const TArray<int32>& InCounts)
+void AMdlDrawerCabinet::Build(const TArray<FMdlPartDef>& InKinds, const TArray<int32>& InCounts, int32 InRows, double InPitch)
 {
 	Kinds = InKinds;
-	const double Width = Kinds.Num() * DrawerPitch;
-	AddBox(RootComponent, FVector(BodyFrontX + BodyDepth * 0.5, 0.0, BodyHeight * 0.5), FVector(BodyDepth, Width + 1.0, BodyHeight), 0.24f, true);
+	Pitch = InPitch;
+	if (InRows > 1)
+	{
+		TrayLength = TrayMeshLength;
+		BodyDepth = BodyMeshDepth;
+	}
+	const int32 Columns = FMath::DivideAndRoundUp(Kinds.Num(), InRows);
+	const double WidthScale = Pitch / BodyMeshWidth;
 
 	for (int32 Index = 0; Index < Kinds.Num(); ++Index)
 	{
+		const int32 Row = Index / Columns;
+		const int32 InRow = FMath::Min(Columns, Kinds.Num() - Row * Columns);
 		FDrawer& Drawer = Drawers.AddDefaulted_GetRef();
 		Drawer.Total = InCounts[Index];
-		Drawer.CenterY = (Index - (Kinds.Num() - 1) * 0.5) * DrawerPitch;
+		Drawer.Front = FVector(FrontX + Row * RowGap, (Index % Columns - (InRow - 1) * 0.5) * Pitch, Row * RowRise);
 
-		// 서랍 원점은 앞면 바닥 가운데
+		const double BodyX = Drawer.Front.X + TrayLength;
+		AddMesh(RootComponent, TEXT("cabinet"), FVector(BodyX, Drawer.Front.Y, Drawer.Front.Z), FVector(BodyDepth / BodyMeshDepth, WidthScale, 1.0), true);
+		for (double Under = Drawer.Front.Z; Under > 0.0; Under -= RowRise)
+		{
+			// 뒷줄을 받치는 단
+			const double Depth = BodyDepth + TrayLength;
+			AddMesh(RootComponent, TEXT("cabinet"), FVector(Drawer.Front.X - 0.5, Drawer.Front.Y, Under - RowRise), FVector(Depth / BodyMeshDepth, WidthScale, RowRise / BodyHeight), true);
+		}
+
 		USceneComponent* Slider = NewObject<USceneComponent>(this);
 		Slider->SetupAttachment(RootComponent);
-		Slider->SetRelativeLocation(FVector(FrontX, Drawer.CenterY, 0.0));
+		Slider->SetRelativeLocation(Drawer.Front);
 		Slider->RegisterComponent();
 		Sliders.Add(Slider);
-
-		UStaticMeshComponent* Floor = AddBox(Slider, FVector(TrayLength * 0.5, 0.0, 0.4), FVector(TrayLength, TrayWidth, 0.8), FloorShade);
-		Floors.Add(Cast<UMaterialInstanceDynamic>(Floor->GetMaterial(0)));
-		AddBox(Slider, FVector(TrayWall * 0.5, 0.0, TrayWallHeight * 0.5), FVector(TrayWall, TrayWidth, TrayWallHeight), 0.34f);
-		AddBox(Slider, FVector(-0.5, 0.0, TrayWallHeight * 0.6), FVector(1.0, 3.0, 0.9), 0.6f);
-		for (const double Side : { -1.0, 1.0 })
-		{
-			AddBox(Slider, FVector(TrayLength * 0.5, Side * (TrayWidth - TrayWall) * 0.5, TrayWallHeight * 0.5), FVector(TrayLength, TrayWall, TrayWallHeight), 0.30f);
-		}
+		Trays.Add(AddMesh(Slider, TEXT("tray"), FVector::ZeroVector, FVector(TrayLength / TrayMeshLength, (Pitch - 0.6) / 12.9, 1.0)));
 
 		const FMdlPartDef& Kind = Kinds[Index];
 		UStaticMesh* Mesh = Kind.LoadMesh();
-		const FVector Scale = Kind.GetMeshScale(Mesh);
-
 		UInstancedStaticMeshComponent* Content = NewObject<UInstancedStaticMeshComponent>(this);
 		Content->SetStaticMesh(Mesh);
 		Content->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Content->SetupAttachment(Slider);
 		Content->RegisterComponent();
-		Content->CreateDynamicMaterialInstance(0, MdlVisual::GetPartMaterial())->SetVectorParameterValue(TEXT("Color"), Kind.GetColor());
+		MdlVisual::SetupMaterial(*Content);
 		Contents.Add(Content);
 
-		// 서랍장 위 견본
+		// 서랍장 위 견본. 칸 너비를 넘지 않게 맞춤
+		const FQuat Turn(FVector::UpVector, UE_DOUBLE_PI * 0.35);
+		FMdlPartDef Shown = Kind;
+		Shown.Rest = Turn * Kind.GetShownRest();
+		const double Grow = FMath::Min3(1.35, (Pitch - 1.5) * 0.5 / Shown.GetRestExtent().Y, (BodyDepth * 0.62) * 0.5 / Shown.GetRestExtent().X);
 		UStaticMeshComponent* Sample = NewObject<UStaticMeshComponent>(this);
 		Sample->SetStaticMesh(Mesh);
 		Sample->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Sample->SetupAttachment(RootComponent);
 		Sample->SetRelativeTransform(FTransform(
-			FQuat(FVector::UpVector, UE_DOUBLE_PI * 0.35) * Kind.Rest,
-			FVector(BodyFrontX + 8.0, Drawer.CenterY, BodyHeight + Kind.GetRestExtent().Z * 1.35),
-			Scale * 1.35));
+			Shown.Rest,
+			FVector(BodyX + BodyDepth * 0.34, Drawer.Front.Y, Drawer.Front.Z + BodyHeight + Shown.GetRestExtent().Z * Grow),
+			Kind.GetMeshScale(Mesh) * Grow));
 		Sample->RegisterComponent();
-		Sample->CreateDynamicMaterialInstance(0, MdlVisual::GetPartMaterial())->SetVectorParameterValue(TEXT("Color"), Kind.GetColor());
+		MdlVisual::SetupMaterial(*Sample);
 
 		UTextRenderComponent* Label = NewObject<UTextRenderComponent>(this);
 		Label->SetupAttachment(RootComponent);
-		Label->SetRelativeLocationAndRotation(FVector(BodyFrontX + 19.0, Drawer.CenterY, BodyHeight + 0.1), FRotationMatrix::MakeFromXZ(FVector::UpVector, FVector::ForwardVector).ToQuat());
+		Label->SetRelativeLocationAndRotation(FVector(BodyX + BodyDepth - (InRows > 1 ? 2.4 : 6.0), Drawer.Front.Y, Drawer.Front.Z + BodyHeight + 0.1), FRotationMatrix::MakeFromXZ(FVector::UpVector, FVector::ForwardVector).ToQuat());
 		Label->SetHorizontalAlignment(EHTA_Center);
 		Label->SetVerticalAlignment(EVRTA_TextCenter);
-		Label->SetWorldSize(4.5f);
+		// 숫자가 길면 옆 칸과 겹치지 않게 줄임
+		const int32 Letters = FString::Printf(TEXT("%d/%d"), Drawer.Total, Drawer.Total).Len();
+		Label->SetWorldSize(static_cast<float>(FMath::Min(InRows > 1 ? 4.2 : 4.5, (Pitch - 1.0) / (Letters * 0.6))));
 		Label->RegisterComponent();
 		Labels.Add(Label);
 		UpdateLabel(Index);
+
+		// 짝인 두 서랍을 고리로 이음
+		if (Index > 0 && !Kind.Pair.IsNone() && Kinds[Index - 1].Id == Kind.Pair)
+		{
+			AddMesh(RootComponent, TEXT("bracket"), FVector(BodyX + 1.5, Drawer.Front.Y - Pitch * 0.5, Drawer.Front.Z + BodyHeight), FVector::OneVector);
+		}
 	}
 }
 
@@ -110,15 +127,14 @@ void AMdlDrawerCabinet::UpdateLabel(int32 Index)
 {
 	const FDrawer& Drawer = Drawers[Index];
 	Labels[Index]->SetText(FText::FromString(FString::Printf(TEXT("%d/%d"), Drawer.Count, Drawer.Total)));
-	Labels[Index]->SetTextRenderColor(Drawer.Count == Drawer.Total ? FColor(120, 220, 140) : FColor(230, 230, 230));
+	Labels[Index]->SetTextRenderColor(Drawer.Count == Drawer.Total ? FColor(120, 220, 140) : FColor(240, 226, 196));
 }
 
 int32 AMdlDrawerCabinet::Trace(const FVector& Origin, const FVector& Dir) const
 {
 	int32 Best = INDEX_NONE;
 	double BestDistance = UE_BIG_NUMBER;
-	const double BackX = BodyFrontX + BodyDepth;
-	const FVector Extent((BackX - FrontX) * 0.5 + 1.0, DrawerPitch * 0.5, 0.0);
+	const double Depth = TrayLength + BodyDepth;
 	for (int32 Index = 0; Index < Drawers.Num(); ++Index)
 	{
 		if (Drawers[Index].bLast)
@@ -127,8 +143,8 @@ int32 AMdlDrawerCabinet::Trace(const FVector& Origin, const FVector& Dir) const
 		}
 		// 서랍과 그 뒤 견본까지 한 덩어리로 판정
 		double Distance = 0.0;
-		const FVector Center((FrontX + BackX) * 0.5, Drawers[Index].CenterY, TrayWallHeight * 0.5);
-		if (MdlVisual::RayBox(Origin, Dir, Center, FQuat::Identity, FVector(Extent.X, Extent.Y, TrayWallHeight * 0.5), Distance) && Distance < BestDistance)
+		const FVector Center = Drawers[Index].Front + FVector(Depth * 0.5, 0.0, TrayWallHeight * 0.5);
+		if (MdlVisual::RayBox(Origin, Dir, Center, FQuat::Identity, FVector(Depth * 0.5 + 1.0, Pitch * 0.5, TrayWallHeight * 0.5), Distance) && Distance < BestDistance)
 		{
 			Best = Index;
 			BestDistance = Distance;
@@ -137,27 +153,23 @@ int32 AMdlDrawerCabinet::Trace(const FVector& Origin, const FVector& Dir) const
 	return Best;
 }
 
-void AMdlDrawerCabinet::SetHovered(int32 Drawer)
-{
-	Hovered = Drawer;
-}
-
 FVector AMdlDrawerCabinet::GetMouth(int32 Drawer) const
 {
-	return FVector(FrontX + TrayLength * 0.4, Drawers[Drawer].CenterY, TrayWallHeight + 3.0);
+	return Drawers[Drawer].Front + FVector(TrayLength * 0.4, 0.0, TrayWallHeight + 3.0);
 }
 
 FVector AMdlDrawerCabinet::GetLaunchPoint(int32 Drawer) const
 {
-	return FVector(BodyFrontX + 8.0, Drawers[Drawer].CenterY, BodyHeight + 3.0);
+	return Drawers[Drawer].Front + FVector(TrayLength + BodyDepth * 0.3, 0.0, BodyHeight + 3.0);
 }
 
 FTransform AMdlDrawerCabinet::GetSlot(int32 Drawer, int32 Index) const
 {
-	const FMdlPartDef& Kind = Kinds[Drawer];
+	FMdlPartDef Kind = Kinds[Drawer];
+	Kind.Rest = Kind.GetShownRest();
 	const FVector Extent = Kind.GetRestExtent();
 	const double InnerX = TrayLength - TrayWall * 2.0;
-	const double InnerY = TrayWidth - TrayWall * 2.0;
+	const double InnerY = Pitch - 0.6 - TrayWall * 2.0;
 	const int32 Rows = FMath::Max(1, FMath::FloorToInt32(InnerX / (Extent.X * 2.0 + 0.4)));
 	const int32 Columns = FMath::Max(1, FMath::FloorToInt32(InnerY / (Extent.Y * 2.0 + 0.4)));
 	const int32 InLayer = Index % (Rows * Columns);
@@ -174,28 +186,28 @@ FTransform AMdlDrawerCabinet::GetSlot(int32 Drawer, int32 Index) const
 	return FTransform(Yaw * Kind.Rest, Location, Kind.GetMeshScale(Contents[Drawer]->GetStaticMesh()));
 }
 
-void AMdlDrawerCabinet::Receive(int32 Index, const FTransform& From, bool bLast)
+void AMdlDrawerCabinet::Receive(int32 Index, const FTransform& From, float FlightTime)
 {
 	FDrawer& Drawer = Drawers[Index];
 	FFlight Flight;
+	Flight.Duration = FlightTime;
 	Flight.To = GetSlot(Index, Drawer.Count);
 	Flight.From = From.GetRelativeTransform(Sliders[Index]->GetComponentTransform());
 	Flight.From.SetScale3D(Flight.To.GetScale3D());
 	Flight.Instance = Contents[Index]->AddInstance(Flight.From);
 	Drawer.Flights.Add(Flight);
 	++Drawer.Count;
-	Drawer.bLast = bLast;
 	UpdateLabel(Index);
 }
 
-void AMdlDrawerCabinet::Fill(int32 Index, int32 Count)
+void AMdlDrawerCabinet::Fill(int32 Index, int32 Count, bool bClosed)
 {
 	FDrawer& Drawer = Drawers[Index];
 	Drawer.Count = Count;
-	Drawer.bLast = Drawer.bClosed = Count >= Drawer.Total;
+	Drawer.bLast = Drawer.bClosed = bClosed;
 	if (Drawer.bClosed)
 	{
-		Sliders[Index]->SetRelativeLocation(FVector(FrontX + TrayLength, Drawer.CenterY, 0.0));
+		Sliders[Index]->SetRelativeLocation(Drawer.Front + FVector(TrayLength, 0.0, 0.0));
 	}
 	else
 	{
@@ -230,9 +242,11 @@ void AMdlDrawerCabinet::Tick(float DeltaSeconds)
 		{
 			FFlight& Flight = Drawer.Flights[FlightIndex];
 			Flight.Time += Step;
-			const float Alpha = FMath::Min(Flight.Time / DrawerFlightTime, 1.f);
+			const float Alpha = FMath::Min(Flight.Time / Flight.Duration, 1.f);
+			// 멀리서 오면 더 높이 떠서 날아감
+			const double Arc = FMath::Max(5.0, FVector::Dist2D(Flight.From.GetLocation(), Flight.To.GetLocation()) * 0.22);
 			FTransform Current;
-			Current.SetLocation(FMath::Lerp(Flight.From.GetLocation(), Flight.To.GetLocation(), Alpha) + FVector(0.0, 0.0, 5.0 * FMath::Sin(Alpha * UE_PI)));
+			Current.SetLocation(FMath::Lerp(Flight.From.GetLocation(), Flight.To.GetLocation(), Alpha) + FVector(0.0, 0.0, Arc * FMath::Sin(Alpha * UE_PI)));
 			Current.SetRotation(FQuat::Slerp(Flight.From.GetRotation(), Flight.To.GetRotation(), Alpha));
 			Current.SetScale3D(Flight.To.GetScale3D());
 			Contents[Index]->UpdateInstanceTransform(Flight.Instance, Current, false, false, true);
@@ -248,7 +262,7 @@ void AMdlDrawerCabinet::Tick(float DeltaSeconds)
 		Drawer.Offset += Drawer.Velocity * Step;
 		Drawer.Flash = FMath::Max(0.f, Drawer.Flash - Step * 3.f);
 
-		float Slide = 0.f;
+		double Slide = 0.0;
 		if (Drawer.bLast && Drawer.Flights.IsEmpty())
 		{
 			Drawer.CloseTime = FMath::Max(Drawer.CloseTime, 0.f) + Step;
@@ -256,10 +270,9 @@ void AMdlDrawerCabinet::Tick(float DeltaSeconds)
 			Slide = Alpha * Alpha * TrayLength;
 			Drawer.bClosed = Alpha >= 1.f;
 		}
-		Sliders[Index]->SetRelativeLocation(FVector(FrontX + Slide + (Drawer.bClosed ? 0.f : Drawer.Offset), Drawer.CenterY, 0.0));
-
-		const float Glow = Index == Hovered && !Drawer.bLast ? 0.16f : 0.f;
-		Floors[Index]->SetVectorParameterValue(TEXT("Color"), FLinearColor(FloorShade + Glow + Drawer.Flash * 0.5f, FloorShade + Glow, FloorShade + Glow));
+		Sliders[Index]->SetRelativeLocation(Drawer.Front + FVector(Slide + (Drawer.bClosed ? 0.f : Drawer.Offset), 0.0, 0.0));
+		Trays[Index]->SetCustomPrimitiveDataFloat(MdlVisual::Glow, Index == Hovered && !Drawer.bLast ? 0.7f : 0.f);
+		Trays[Index]->SetCustomPrimitiveDataFloat(MdlVisual::Alert, Drawer.Flash);
 
 		if (Drawer.bClosed)
 		{

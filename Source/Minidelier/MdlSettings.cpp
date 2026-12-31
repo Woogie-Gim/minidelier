@@ -10,17 +10,22 @@ namespace
 }
 
 float FMdlSettings::Volume = 1.f;
+float FMdlSettings::MusicVolume = 0.6f;
 
 void FMdlSettings::Load()
 {
 	float Saved = 1.f;
 	GConfig->GetFloat(Section, TEXT("Volume"), Saved, GGameUserSettingsIni);
 	SetVolume(Saved);
+	float SavedMusic = 0.6f;
+	GConfig->GetFloat(Section, TEXT("MusicVolume"), SavedMusic, GGameUserSettingsIni);
+	SetMusicVolume(SavedMusic);
 }
 
 void FMdlSettings::Save()
 {
 	GConfig->SetFloat(Section, TEXT("Volume"), Volume, GGameUserSettingsIni);
+	GConfig->SetFloat(Section, TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
 

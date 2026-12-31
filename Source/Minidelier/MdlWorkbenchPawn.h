@@ -24,6 +24,7 @@ public:
 	/** 성능 측정과 동작 확인용 자동 진행 */
 	void SetAutoPlay(bool bEnable) { bAutoPlay = bEnable; }
 	FString GetAutoReport() const;
+	bool IsFlipped() const { return bFlipped; }
 
 private:
 	struct FHeld
@@ -51,7 +52,6 @@ private:
 	void ZoomIn();
 	void ZoomOut();
 	void ToggleShop();
-	void ResetGame();
 	void TogglePause();
 	void FlipHeld();
 
@@ -61,6 +61,9 @@ private:
 	bool GetCursorRay(FVector& Origin, FVector& Dir) const;
 	bool GetRay(const FVector2D& Screen, FVector& Origin, FVector& Dir) const;
 	void UpdateCamera(float DeltaSeconds);
+	/** 집이 완성되면 가까이 보여 주고 원래 시점으로 돌아옴 */
+	void UpdateTour(float DeltaSeconds);
+	void EndTour();
 	void UpdateHover();
 	void UpdateDragPick();
 	void UpdateDeposit(float DeltaSeconds);
@@ -75,6 +78,9 @@ private:
 	/** 손에 든 것을 모두 집기 전 자리로 */
 	void CancelHeld();
 	void BeginDeposit(int32 Drawer);
+	/** 손에 든 것을 종류마다 알맞은 서랍으로 */
+	void BeginTray();
+	bool IsDepositing() const { return DepositDrawer != INDEX_NONE; }
 	void DepositOne();
 	void Bounce(const FHeld& Part, int32 Drawer);
 
@@ -94,6 +100,12 @@ private:
 	FVector HoldPoint = FVector(-12.0, 12.0, 14.0);
 
 	int32 DepositDrawer = INDEX_NONE;
+	/** 분류 트레이에서 나눠 넣는 중 */
+	bool bRouting = false;
+	/** 이번에 맞는 서랍에 넣은 수 */
+	int32 DepositHits = 0;
+	/** 끌어서 집을 종류. 정해지기 전이면 INDEX_NONE */
+	int32 DragKind = INDEX_NONE;
 	/** 다음 부품을 넣을 수 있을 때까지 남은 시간 */
 	float DepositCooldown = 0.f;
 	float StreakTimer = 0.f;
@@ -112,6 +124,18 @@ private:
 	float DistanceTarget = 0.f;
 	float ViewYaw = 0.f;
 	float ViewYawTarget = 0.f;
+	float ViewPitch = -60.f;
+	float ViewPitchTarget = -60.f;
+	/** 화면이 따라가는 빠르기 */
+	float ViewSpeed = 12.f;
+	/** 음수면 완성 연출 중이 아님 */
+	float TourTime = -1.f;
+	bool bTourSeen = false;
+	/** 연출이 끝나고 돌아갈 시점 */
+	FVector TourBackFocus = FVector::ZeroVector;
+	float TourBackDistance = 0.f;
+	float TourBackYaw = 0.f;
+	float ShowcaseTime = 0.f;
 
 	bool bAutoPlay = false;
 	float AutoTimer = 0.f;
@@ -124,4 +148,7 @@ private:
 	int32 AutoDragLosses = 0;
 	int32 AutoCancels = 0;
 	int32 AutoCancelFails = 0;
+	int32 AutoTrays = 0;
+	int32 AutoNudges = 0;
+	int32 AutoFlips = 0;
 };
