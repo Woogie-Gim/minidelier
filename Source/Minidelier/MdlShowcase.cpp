@@ -41,17 +41,17 @@ void AMdlShowcase::Build(const FMdlDatabase& Database, int32 Count)
 	Wall->RegisterComponent();
 
 	Room = GetWorld()->SpawnActor<AMdlWorkbenchSet>(GetActorLocation(), FRotator::ZeroRotator);
-	Room->Setup(110.0, false);
+	Room->Setup(110.0, false, Database.Look);
 	Room->AimStand(FVector(-330.0, -90.0, 170.0), FVector(0.0, 0.0, 44.0), 2.6f);
 
 	for (int32 Index = 0; Index < FMath::Min<int32>(Count, UE_ARRAY_COUNT(Shelves)); ++Index)
 	{
 		const FMdlStageDef& Stage = Database.Stages[Index];
-		TArray<FMdlPartDef> Kinds;
+		const TArray<FMdlPartDef> Kinds = Database.GetStageParts(Stage);
 		TArray<int32> Done;
-		for (const FName PartId : Stage.PartIds)
+		for (int32 Kind = 0; Kind < Kinds.Num(); ++Kind)
 		{
-			Done.Add(Kinds.Add(*Database.FindPart(PartId)));
+			Done.Add(Kind);
 		}
 		const double Width = (Index < 4 ? 34.0 : 46.0);
 		AMdlHouse* House = GetWorld()->SpawnActor<AMdlHouse>(GetActorLocation() + FVector(0.0, Shelves[Index].X, Shelves[Index].Y), FRotator::ZeroRotator);

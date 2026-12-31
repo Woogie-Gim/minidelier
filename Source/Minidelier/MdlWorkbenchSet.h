@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "MdlData.h"
 #include "MdlWorkbenchSet.generated.h"
 
 class USkyLightComponent;
@@ -17,7 +18,9 @@ public:
 	AMdlWorkbenchSet();
 
 	/** 비추는 범위. bSky는 한 곳에서만 켬 */
-	void Setup(double Radius, bool bSky);
+	void Setup(double Radius, bool bSky, const FMdlLook& InLook);
+	/** 작업대 윗면의 반폭 */
+	FVector2D GetTableHalf() const;
 	/** 스탠드를 옮겨 다른 곳을 비춤 */
 	void AimStand(const FVector& From, const FVector& Target, float Lux);
 	/** 0은 작업 중, 1은 집의 불을 켜는 저녁 */
@@ -30,5 +33,6 @@ private:
 	TObjectPtr<USpotLightComponent> Stand;
 	UPROPERTY()
 	TObjectPtr<USkyLightComponent> Sky;
+	FMdlLook Look;
 	float StandIntensity = 0.f;
 };

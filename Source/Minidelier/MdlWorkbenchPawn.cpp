@@ -7,12 +7,16 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "Framework/Application/SlateApplication.h"
 #include "InputCoreTypes.h"
 #include "MdlDrawerCabinet.h"
 #include "MdlGameMode.h"
 #include "MdlHouse.h"
 #include "MdlPartPile.h"
 #include "MdlShowcase.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "UnrealClient.h"
 
 namespace
 {
@@ -22,7 +26,6 @@ namespace
 	constexpr float TourTurn = 14.f;
 	constexpr float ShowcasePitch = -7.f;
 	constexpr float HandFlightTime = 0.16f;
-	constexpr float NearDistance = 130.f;
 	constexpr float MaxYaw = 45.f;
 	constexpr float HoldHeight = 14.f;
 
@@ -71,10 +74,7 @@ AMdlWorkbenchPawn::AMdlWorkbenchPawn()
 	Post.AutoExposureApplyPhysicalCameraExposure = false;
 	Post.bOverride_AutoExposureBias = true;
 	Post.AutoExposureBias = 0.f;
-	// 재질 견본처럼 차분한 색
 	Post.bOverride_ColorSaturation = true;
-	Post.ColorSaturation = FVector4(0.86, 0.86, 0.86, 1.0);
-
 }
 
 void AMdlWorkbenchPawn::BeginPlay()
@@ -84,13 +84,15 @@ void AMdlWorkbenchPawn::BeginPlay()
 	if (GameMode && GameMode->IsReady())
 	{
 		DefaultFocus = FVector(GameMode->GetStage().ViewFocus, 0.0);
-		FarDistance = GameMode->GetStage().ViewDistance;
+		ViewRange.Setup(GameMode->GetStage(), GameMode->GetHouse()->GetRadius());
 		HoldPoint = FVector(GameMode->GetStage().PileCenter, HoldHeight);
+		const double Saturation = GameMode->GetLook().Saturation;
+		Camera->PostProcessSettings.ColorSaturation = FVector4(Saturation, Saturation, Saturation, 1.0);
 		// 이미 완성한 집을 불러왔으면 연출하지 않음
 		bTourSeen = GameMode->IsFinished();
 	}
 	Focus = FocusTarget = DefaultFocus;
-	Distance = DistanceTarget = FarDistance;
+	Distance = DistanceTarget = ViewRange.FarDistance;
 	SetActorLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
 
 	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
@@ -117,6 +119,7 @@ void AMdlWorkbenchPawn::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AMdlWorkbenchPawn::ZoomOut);
 	Input->BindKey(EKeys::Tab, IE_Pressed, this, &AMdlWorkbenchPawn::ToggleShop);
 	Input->BindKey(EKeys::F, IE_Pressed, this, &AMdlWorkbenchPawn::FlipHeld);
+	Input->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AMdlWorkbenchPawn::ResetView);
 	Input->BindKey(EKeys::Escape, IE_Pressed, this, &AMdlWorkbenchPawn::TogglePause);
 #if WITH_EDITOR
 	// 에디터에서는 Esc가 플레이를 끝냄
@@ -324,13 +327,14 @@ void AMdlWorkbenchPawn::FlipHeld()
 
 void AMdlWorkbenchPawn::Zoom(float Factor)
 {
-	if (TourTime >= 0.f || (GameMode && GameMode->IsScreenOpen()))
+	if (!CanMoveView())
 	{
 		return;
 	}
 	ViewSpeed = 12.f;
 	const float Old = DistanceTarget;
-	DistanceTarget = FMath::Clamp(Old * Factor, NearDistance, FarDistance);
+	const float Far = ViewRange.FarDistance;
+	DistanceTarget = FMath::Clamp(Old * Factor, FMdlViewRange::NearDistance, Far);
 	if (DistanceTarget < Old)
 	{
 		// 커서가 가리키는 곳으로 다가감
@@ -338,17 +342,51 @@ void AMdlWorkbenchPawn::Zoom(float Factor)
 		FVector Dir;
 		if (GetCursorRay(Origin, Dir) && Dir.Z < -0.05)
 		{
-			FVector Ground = Origin - Dir * (Origin.Z / Dir.Z);
-			const double Reach = FarDistance / 305.0;
-			Ground.X = FMath::Clamp(Ground.X, DefaultFocus.X - 57.0 * Reach, DefaultFocus.X + 48.0 * Reach);
-			Ground.Y = FMath::Clamp(Ground.Y, DefaultFocus.Y - 75.0 * Reach, DefaultFocus.Y + 75.0 * Reach);
+			const FVector Ground = Origin - Dir * (Origin.Z / Dir.Z);
 			FocusTarget = FMath::Lerp(Ground, FocusTarget, static_cast<double>(DistanceTarget / Old));
 		}
 	}
 	else if (DistanceTarget > Old)
 	{
 		// 멀어지면 기본 위치로 복귀
-		FocusTarget = FMath::Lerp(DefaultFocus, FocusTarget, static_cast<double>((FarDistance - DistanceTarget) / (FarDistance - Old)));
+		FocusTarget = FMath::Lerp(DefaultFocus, FocusTarget, static_cast<double>((Far - DistanceTarget) / (Far - Old)));
+	}
+	FocusTarget = FVector(ViewRange.Clamp(FVector2D(FocusTarget), DistanceTarget), 0.0);
+}
+
+bool AMdlWorkbenchPawn::CanMoveView() const
+{
+	return TourTime < 0.f && GameMode && GameMode->IsReady() && !GameMode->IsScreenOpen();
+}
+
+void AMdlWorkbenchPawn::UpdatePan(float DeltaSeconds)
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController || !CanMoveView())
+	{
+		return;
+	}
+	const auto IsDown = [PlayerController](const FKey& Key) { return PlayerController->IsInputKeyDown(Key) ? 1.0 : 0.0; };
+	const FVector2D Input(IsDown(EKeys::W) - IsDown(EKeys::S), IsDown(EKeys::D) - IsDown(EKeys::A));
+	if (Input.IsZero())
+	{
+		return;
+	}
+	ViewSpeed = 12.f;
+	const FVector2D Step = FMdlViewRange::GetStep(Input, ViewYaw, DistanceTarget, FMath::Min(DeltaSeconds, 0.1f));
+	FocusTarget = FVector(ViewRange.Clamp(FVector2D(FocusTarget) + Step, DistanceTarget), 0.0);
+	GameMode->NotifyAction();
+}
+
+void AMdlWorkbenchPawn::ResetView()
+{
+	if (CanMoveView())
+	{
+		ViewSpeed = 8.f;
+		FocusTarget = DefaultFocus;
+		DistanceTarget = ViewRange.FarDistance;
+		ViewYawTarget = 0.f;
+		GameMode->NotifyAction();
 	}
 }
 
@@ -358,11 +396,12 @@ void AMdlWorkbenchPawn::Tick(float DeltaSeconds)
 
 	FVector2D Cursor = LastCursor;
 	const bool bHasCursor = GetCursor(Cursor);
-	if (bRotating && bHasCursor && TourTime < 0.f)
+	if (bRotating && bHasCursor && CanMoveView())
 	{
 		ViewSpeed = 12.f;
 		ViewYawTarget = FMath::Clamp(ViewYawTarget + static_cast<float>(Cursor.X - LastCursor.X) * 0.2f, -MaxYaw, MaxYaw);
 	}
+	UpdatePan(DeltaSeconds);
 	UpdateTour(DeltaSeconds);
 	UpdateCamera(DeltaSeconds);
 
@@ -729,9 +768,10 @@ void AMdlWorkbenchPawn::UpdateAutoPlay(float DeltaSeconds)
 		return;
 	}
 
-	// 회전한 화면에서도 판정되는지 함께 확인
+	// 시험 전용. -MdlSway를 붙이면 화면을 돌리며 회전한 상태의 판정도 확인
 	AutoTime += DeltaSeconds;
-	if (TourTime < 0.f)
+	static const bool bSway = FParse::Param(FCommandLine::Get(), TEXT("MdlSway"));
+	if (bSway && TourTime < 0.f)
 	{
 		ViewYawTarget = Session.IsStageComplete() ? 0.f : 35.f * FMath::Sin(AutoTime * 0.35f);
 	}
@@ -828,7 +868,13 @@ void AMdlWorkbenchPawn::UpdateAutoPlay(float DeltaSeconds)
 	{
 		const int32 Full = Session.GetHeldCount() >= Session.GetHandCapacity() ? GetTopmost(INDEX_NONE) : INDEX_NONE;
 		const int32 HeldBefore = Held.Num();
-		const FVector Spot = Full != INDEX_NONE && FMath::RandBool() ? GameMode->GetPile()->GetItemLocation(Full) : EmptySpot;
+		FVector Spot = Full != INDEX_NONE && FMath::RandBool() ? GameMode->GetPile()->GetItemLocation(Full) : EmptySpot;
+		// 떨어지는 중인 부품이 화면에서 서랍과 겹치면 넣기가 되므로 빈 곳을 누름
+		const FVector Eye = Camera->GetComponentLocation();
+		if (GameMode->GetCabinet()->Trace(Eye, (Spot - Eye).GetSafeNormal()) != INDEX_NONE)
+		{
+			Spot = EmptySpot;
+		}
 		Click(Spot);
 		++(Held.IsEmpty() ? AutoCancels : AutoCancelFails);
 		if (!Held.IsEmpty())
@@ -901,3 +947,103 @@ void AMdlWorkbenchPawn::ReleaseMesh(int32 Index)
 	Meshes[Index]->DestroyComponent();
 	Meshes[Index] = nullptr;
 }
+
+#if !UE_BUILD_SHIPPING
+bool AMdlWorkbenchPawn::TickViewTest()
+{
+	enum class ECheck { Move, Stay, Home };
+	struct FStep
+	{
+		const TCHAR* Name;
+		int32 Notches;
+		FKey Key;
+		float Seconds;
+		ECheck Check;
+		/** 1은 강화 화면, 2는 일시정지를 열고 확인 */
+		int32 Screen = 0;
+		float Yaw = 0.f;
+	};
+	static const FStep Steps[] = {
+		{ TEXT("far_W"), 0, EKeys::W, 1.f, ECheck::Move }, { TEXT("far_A"), 0, EKeys::A, 1.f, ECheck::Move },
+		{ TEXT("far_S"), 0, EKeys::S, 1.f, ECheck::Move }, { TEXT("far_D"), 0, EKeys::D, 1.f, ECheck::Move },
+		{ TEXT("far_space"), 0, EKeys::SpaceBar, 1.2f, ECheck::Home },
+		{ TEXT("near_W"), 20, EKeys::W, 2.6f, ECheck::Move }, { TEXT("near_A"), 0, EKeys::A, 4.f, ECheck::Move },
+		{ TEXT("near_S"), 0, EKeys::S, 4.f, ECheck::Move }, { TEXT("near_D"), 0, EKeys::D, 5.f, ECheck::Move },
+		{ TEXT("near_shop"), 0, EKeys::A, 1.f, ECheck::Stay, 1 }, { TEXT("near_pause"), 0, EKeys::A, 1.f, ECheck::Stay, 2 },
+		{ TEXT("shop_space"), 0, EKeys::SpaceBar, 1.f, ECheck::Stay, 1 },
+		{ TEXT("near_space"), 0, EKeys::SpaceBar, 1.2f, ECheck::Home },
+		{ TEXT("turn_W"), 20, EKeys::W, 3.f, ECheck::Move, 0, 45.f }, { TEXT("turn_D"), 0, EKeys::D, 5.f, ECheck::Move, 0, 45.f },
+		{ TEXT("turn_space"), 0, EKeys::SpaceBar, 1.2f, ECheck::Home },
+	};
+	if (ViewTestStep >= UE_ARRAY_COUNT(Steps))
+	{
+		return true;
+	}
+	const FStep& Step = Steps[ViewTestStep];
+	const auto Send = [](const FKey& Key, bool bDown)
+	{
+		const FKeyEvent Event(Key, FModifierKeysState(), 0, false, 0, 0);
+		bDown ? FSlateApplication::Get().ProcessKeyDownEvent(Event) : FSlateApplication::Get().ProcessKeyUpEvent(Event);
+	};
+	const double Now = FPlatformTime::Seconds();
+	if (ViewTestTime == 0.0)
+	{
+		for (int32 Notch = 0; Notch < Step.Notches; ++Notch)
+		{
+			ZoomIn();
+		}
+		if (Step.Yaw != 0.f)
+		{
+			ViewYawTarget = Step.Yaw;
+		}
+		// 앞 단계의 움직임이 멎은 상태에서 시작
+		UpdateCamera(0.f);
+		Step.Screen == 1 ? ToggleShop() : Step.Screen == 2 ? TogglePause() : void();
+		ViewTestStart = Camera->GetComponentLocation();
+		ViewTestTime = Now;
+		Send(Step.Key, true);
+		return false;
+	}
+	if (Now < ViewTestTime + Step.Seconds)
+	{
+		return false;
+	}
+	Send(Step.Key, false);
+
+	// 화면 네 귀퉁이가 작업대 위에 있는지
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	int32 Wide = 0;
+	int32 Tall = 0;
+	PlayerController->GetViewportSize(Wide, Tall);
+	const FVector2D TableHalf = GameMode->GetTableHalf();
+	double Room = UE_BIG_NUMBER;
+	for (int32 Corner = 0; Corner < 4; ++Corner)
+	{
+		FVector Origin;
+		FVector Dir;
+		if (GetRay(FVector2D(Corner % 2 * Wide, Corner / 2 * Tall), Origin, Dir) && Dir.Z < 0.0)
+		{
+			const FVector Ground = Origin - Dir * (Origin.Z / Dir.Z);
+			Room = FMath::Min3(Room, TableHalf.X - FMath::Abs(Ground.X), TableHalf.Y - FMath::Abs(Ground.Y));
+		}
+		else
+		{
+			Room = -1.0;
+		}
+	}
+	const double Moved = FVector::Distance(ViewTestStart, Camera->GetComponentLocation());
+	const bool bHome = Focus.Equals(DefaultFocus, 0.5) && FMath::Abs(Distance - ViewRange.FarDistance) < 1.f && FMath::Abs(ViewYaw) < 0.5f;
+	const bool bInside = ViewRange.Work.ExpandBy(1.0).IsInside(FVector2D(Focus));
+	const bool bPass = Room > 0.0 && bInside && (Step.Check == ECheck::Move ? Moved > 5.0 : Step.Check == ECheck::Stay ? Moved < 0.01 : bHome);
+	ViewTestFails += !bPass;
+	UE_LOG(LogTemp, Display, TEXT("LogMdl 시야 %s: %s, 이동 %.1fcm, 초점 (%.0f, %.0f), 거리 %.0f, 작업대 끝까지 %.0fcm"), Step.Name, bPass ? TEXT("통과") : TEXT("실패"), Moved, Focus.X, Focus.Y, Distance, Room);
+	FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("AutoRun") / FString::Printf(TEXT("view_s%d_%s.png"), GameMode->GetStage().Number, Step.Name), true, false);
+	Step.Screen == 1 ? ToggleShop() : Step.Screen == 2 ? TogglePause() : void();
+	ViewTestTime = 0.0;
+	if (++ViewTestStep == UE_ARRAY_COUNT(Steps))
+	{
+		UE_LOG(LogTemp, Display, TEXT("LogMdl 시야 점검 끝: %d스테이지, 실패 %d건"), GameMode->GetStage().Number, ViewTestFails);
+	}
+	return false;
+}
+#endif

@@ -58,6 +58,27 @@ namespace
 		return true;
 	}
 
+	void ReadColor(const FJsonObject& Object, const TCHAR* Field, FLinearColor& InOut)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+		if (Object.TryGetArrayField(Field, Values) && Values->Num() == 3)
+		{
+			InOut = FLinearColor(static_cast<float>((*Values)[0]->AsNumber()), static_cast<float>((*Values)[1]->AsNumber()), static_cast<float>((*Values)[2]->AsNumber()));
+		}
+	}
+
+	void ReadLook(const FJsonObject& Object, FMdlLook& Look)
+	{
+		Object.TryGetNumberField(TEXT("saturation"), Look.Saturation);
+		Object.TryGetNumberField(TEXT("standLux"), Look.StandLux);
+		Object.TryGetNumberField(TEXT("skyIntensity"), Look.SkyIntensity);
+		Object.TryGetNumberField(TEXT("standSoftness"), Look.StandSoftness);
+		Object.TryGetNumberField(TEXT("eveningStand"), Look.EveningStand);
+		Object.TryGetNumberField(TEXT("eveningSky"), Look.EveningSky);
+		ReadColor(Object, TEXT("standColor"), Look.StandColor);
+		ReadColor(Object, TEXT("skyColor"), Look.SkyColor);
+	}
+
 	FName ReadName(const FJsonObject& Object, const TCHAR* Field)
 	{
 		FString Value;
@@ -149,6 +170,11 @@ bool FMdlDatabase::Load(FString& OutError)
 	{
 		OutError = TEXT("stages.json에 stages 배열 없음");
 		return false;
+	}
+	const TSharedPtr<FJsonObject>* LookObject = nullptr;
+	if (StagesRoot->TryGetObjectField(TEXT("look"), LookObject))
+	{
+		ReadLook(**LookObject, Look);
 	}
 	for (const TSharedPtr<FJsonValue>& Value : *StageValues)
 	{
@@ -422,6 +448,16 @@ float FMdlDatabase::GetBaseDepositInterval() const
 {
 	const FMdlToolDef* Tweezers = FindTool(TEXT("tweezers"));
 	return Tweezers ? Tweezers->GetValue(0) : 0.35f;
+}
+
+TArray<FMdlPartDef> FMdlDatabase::GetStageParts(const FMdlStageDef& Stage) const
+{
+	TArray<FMdlPartDef> Result;
+	for (const FName PartId : Stage.PartIds)
+	{
+		Result.Add(*FindPart(PartId));
+	}
+	return Result;
 }
 
 const FMdlPartDef* FMdlDatabase::FindPart(FName Id) const

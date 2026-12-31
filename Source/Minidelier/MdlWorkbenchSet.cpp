@@ -5,14 +5,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureCube.h"
-#include "MdlData.h"
-
-namespace
-{
-	/** 작업대 가운데의 밝기 */
-	constexpr double StandLux = 5.6;
-	constexpr float SkyIntensity = 1.0f;
-}
 
 AMdlWorkbenchSet::AMdlWorkbenchSet()
 {
@@ -26,19 +18,19 @@ AMdlWorkbenchSet::AMdlWorkbenchSet()
 	Stand->SetupAttachment(RootComponent);
 	Stand->SetMobility(EComponentMobility::Movable);
 	Stand->SetIntensityUnits(ELightUnits::Candelas);
-	Stand->SetLightColor(FLinearColor(1.f, 0.88f, 0.73f));
 
 	Sky = CreateDefaultSubobject<USkyLightComponent>(TEXT("Sky"));
 	Sky->SetupAttachment(RootComponent);
 	Sky->SetMobility(EComponentMobility::Movable);
 	Sky->SourceType = SLS_SpecifiedCubemap;
 	Sky->Cubemap = LoadObject<UTextureCube>(nullptr, TEXT("/Engine/MapTemplates/Sky/DaylightAmbientCubemap.DaylightAmbientCubemap"));
-	Sky->SetLightColor(FLinearColor(0.72f, 0.84f, 1.f));
-	Sky->SetIntensity(SkyIntensity);
 }
 
-void AMdlWorkbenchSet::Setup(double Radius, bool bSky)
+void AMdlWorkbenchSet::Setup(double Radius, bool bSky, const FMdlLook& InLook)
 {
+	Look = InLook;
+	Stand->SetLightColor(Look.StandColor);
+	Sky->SetLightColor(Look.SkyColor);
 	Table->SetStaticMesh(MdlVisual::LoadFurniture(TEXT("table")));
 	MdlVisual::SetupMaterial(*Table);
 	if (Table->GetStaticMesh() && Table->GetStaticMesh()->GetPathName().StartsWith(TEXT("/Engine/")))
@@ -53,10 +45,15 @@ void AMdlWorkbenchSet::Setup(double Radius, bool bSky)
 	Stand->SetOuterConeAngle(50.f);
 	Stand->SetInnerConeAngle(16.f);
 	Stand->SetAttenuationRadius(static_cast<float>(At.Size() * 3.0));
-	Stand->SetSourceRadius(static_cast<float>(Radius * 0.12));
-	StandIntensity = static_cast<float>(StandLux * FMath::Square(At.Size() / 100.0));
+	Stand->SetSourceRadius(static_cast<float>(Radius * Look.StandSoftness));
+	StandIntensity = static_cast<float>(Look.StandLux * FMath::Square(At.Size() / 100.0));
 	Sky->SetVisibility(bSky);
 	SetEvening(0.f);
+}
+
+FVector2D AMdlWorkbenchSet::GetTableHalf() const
+{
+	return FVector2D(Table->Bounds.BoxExtent);
 }
 
 void AMdlWorkbenchSet::AimStand(const FVector& From, const FVector& Target, float Lux)
@@ -70,6 +67,6 @@ void AMdlWorkbenchSet::AimStand(const FVector& From, const FVector& Target, floa
 
 void AMdlWorkbenchSet::SetEvening(float Amount)
 {
-	Stand->SetIntensity(StandIntensity * FMath::Lerp(1.f, 0.4f, Amount));
-	Sky->SetIntensity(SkyIntensity * FMath::Lerp(1.f, 0.6f, Amount));
+	Stand->SetIntensity(StandIntensity * FMath::Lerp(1.f, static_cast<float>(Look.EveningStand), Amount));
+	Sky->SetIntensity(static_cast<float>(Look.SkyIntensity * FMath::Lerp(1.0, Look.EveningSky, static_cast<double>(Amount))));
 }

@@ -11,6 +11,7 @@
 #include "MdlSaveGame.h"
 #include "MdlSortSession.h"
 #include "MdlUpgrades.h"
+#include "MdlViewRange.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -657,8 +658,11 @@ bool FMdlHouseSettleTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("돌 위의 우물 지붕"), GetDrop(TEXT("plank"), { TEXT("cube") }), 14.1, 1.5);
 		TestEqual(TEXT("벽돌 위의 우물 지붕"), GetDrop(TEXT("plank"), { TEXT("brick"), TEXT("cube") }), 11.7, 1.5);
 		TestEqual(TEXT("기둥 위의 우물 지붕"), GetDrop(TEXT("plank"), { TEXT("stick") }), 0.0, 0.3);
-		TestEqual(TEXT("통 없는 구슬"), GetDrop(TEXT("ball"), {}), 3.0, 0.3);
-		TestEqual(TEXT("통 위의 구슬"), GetDrop(TEXT("ball"), { TEXT("barrel") }), 0.0, 0.1);
+		// 구슬등은 두 단으로 쌓은 통, 통 하나, 우물 턱, 땅에 놓임
+		TestEqual(TEXT("받침 없는 구슬"), GetDrop(TEXT("ball"), {}), 6.0, 0.3);
+		TestEqual(TEXT("턱 없는 구슬"), GetDrop(TEXT("ball"), { TEXT("barrel") }), 3.0, 0.3);
+		TestEqual(TEXT("통 없는 구슬"), GetDrop(TEXT("ball"), { TEXT("cube") }), 6.0, 0.3);
+		TestEqual(TEXT("통과 턱 위의 구슬"), GetDrop(TEXT("ball"), { TEXT("barrel"), TEXT("cube") }), 0.0, 0.1);
 	}
 
 	// 모든 집에서 다 놓이면 정확히 제자리이고 도중에도 땅 밑으로 가지 않음
@@ -757,6 +761,62 @@ bool FMdlAssetsTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(Name, IsReal(MdlVisual::LoadFurniture(Name)));
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlViewRangeTest, "Minidelier.ViewRange", TestFlags)
+bool FMdlViewRangeTest::RunTest(const FString& Parameters)
+{
+	FMdlDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("데이터 읽기"), Database.Load(Error)))
+	{
+		return false;
+	}
+	// 작업대 모델의 반폭. 바뀌면 실패하게 실제 모델에서 읽음
+	const FVector2D Table(MdlVisual::LoadFurniture(TEXT("table"))->GetBoundingBox().GetExtent());
+	const double HalfWide = FMath::Tan(FMath::DegreesToRadians(17.5));
+	const double HalfTall = HalfWide * 9.0 / 16.0;
+	for (const FMdlStageDef& Stage : Database.Stages)
+	{
+		const FString Name = Stage.Id.ToString();
+		FMdlViewRange Range;
+		Range.Setup(Stage, Database.Houses.FindChecked(Stage.Id).BaseRadius);
+		TestTrue(Name + TEXT(" 기본 시점은 범위 안"), Range.Clamp(Range.Home, Range.FarDistance).Equals(Range.Home));
+		double Room = UE_BIG_NUMBER;
+		for (const float Distance : { FMdlViewRange::NearDistance, 200.f, 280.f, Range.FarDistance })
+		{
+			for (const float Yaw : { -45.f, 0.f, 45.f })
+			{
+				for (const FVector2D Input : { FVector2D(1, 0), FVector2D(-1, 0), FVector2D(0, 1), FVector2D(0, -1), FVector2D(1, 1), FVector2D(1, -1), FVector2D(-1, 1), FVector2D(-1, -1) })
+				{
+					FVector2D Focus = Range.Home;
+					for (int32 Frame = 0; Frame < 1200; ++Frame)
+					{
+						Focus = Range.Clamp(Focus + FMdlViewRange::GetStep(Input, Yaw, Distance, 1.f / 60.f), Distance);
+					}
+					// 끝까지 간 화면의 네 귀퉁이가 작업대 위인지
+					const FQuat View = FRotator(-60.f, Yaw, 0.f).Quaternion();
+					const FVector Eye = FVector(Focus, 0.0) - View.GetForwardVector() * Distance;
+					for (int32 Corner = 0; Corner < 4; ++Corner)
+					{
+						const FVector Dir = View.RotateVector(FVector(1.0, Corner % 2 ? HalfWide : -HalfWide, Corner / 2 ? HalfTall : -HalfTall));
+						const FVector Ground = Eye - Dir * (Eye.Z / Dir.Z);
+						Room = FMath::Min3(Room, Table.X - FMath::Abs(Ground.X), Table.Y - FMath::Abs(Ground.Y));
+					}
+				}
+			}
+		}
+		TestTrue(FString::Printf(TEXT("%s 화면이 작업대 안. 남는 폭 %.0fcm"), *Name, Room), Room > 0.0);
+		AddInfo(FString::Printf(TEXT("%s: 작업대 끝까지 가장 적게 %.0fcm"), *Name, Room));
+		// 가까이 보면 집, 더미, 서랍장 끝까지 갈 수 있음
+		for (const FVector2D& Goal : { Stage.HouseLocation, Stage.PileCenter + Stage.PileHalf, Stage.PileCenter - Stage.PileHalf })
+		{
+			TestTrue(Name + TEXT(" 작업 구역에 닿음"), Range.Clamp(Goal, FMdlViewRange::NearDistance).Equals(Goal, 0.01));
+		}
+	}
+	// 화면을 돌려도 W는 화면 위쪽
+	TestTrue(TEXT("회전한 이동"), FMdlViewRange::GetStep(FVector2D(1, 0), 45.f, 200.f, 0.1f).GetSafeNormal().Equals(FVector2D(1, 1).GetSafeNormal(), 0.001));
 	return true;
 }
 

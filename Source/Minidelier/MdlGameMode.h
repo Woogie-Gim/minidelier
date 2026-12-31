@@ -49,6 +49,7 @@ public:
 	bool IsFinished() const { return bFinished; }
 	FMdlSortSession& GetSession() { return Session; }
 	const FMdlTuning& GetTuning() const { return Database.Tuning; }
+	const FMdlLook& GetLook() const { return Database.Look; }
 	float GetDepositInterval() const { return GetToolValue(TEXT("tweezers")) / Pace.GetBoost(); }
 	/** 0이면 자석 없음 */
 	float GetMagnetRadius() const { return GetToolValue(TEXT("magnet")); }
@@ -62,6 +63,7 @@ public:
 	AMdlPartPile* GetPile() const { return Pile; }
 	AMdlDrawerCabinet* GetCabinet() const { return Cabinet; }
 	AMdlHouse* GetHouse() const { return House; }
+	FVector2D GetTableHalf() const;
 	AMdlShowcase* GetShowcase() const { return Showcase; }
 	/** 반직선이 분류 트레이에 닿는지 */
 	bool TraceTray(const FVector& Origin, const FVector& Dir) const;
@@ -168,6 +170,8 @@ private:
 	float HouseLight = 0.f;
 	bool bTourDone = false;
 	bool bAutoRun = false;
+	/** -MdlView. 부품을 옮기는 대신 시야 이동만 점검 */
+	bool bAutoView = false;
 	/** 자동 점검에서 강화 화면을 눌러 보는 순서 */
 	int32 AutoShopStep = 0;
 	int32 AutoShopHeld = 0;

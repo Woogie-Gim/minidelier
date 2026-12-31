@@ -55,6 +55,22 @@ struct FMdlHouseDef
 	double GetGround(const FVector2D& Location) const;
 };
 
+/** 화면의 빛과 색. stages.json의 look */
+struct FMdlLook
+{
+	double Saturation = 1.0;
+	/** 작업대 가운데의 밝기 */
+	double StandLux = 5.0;
+	double SkyIntensity = 2.2;
+	FLinearColor StandColor = FLinearColor(1.f, 0.92f, 0.82f);
+	FLinearColor SkyColor = FLinearColor(1.f, 0.94f, 0.86f);
+	/** 광원 크기. 크면 그림자가 흐림 */
+	double StandSoftness = 0.05;
+	/** 집의 불을 켤 때 남기는 밝기 */
+	double EveningStand = 0.55;
+	double EveningSky = 0.7;
+};
+
 struct FMdlStageDef
 {
 	FName Id;
@@ -121,6 +137,7 @@ struct MINIDELIER_API FMdlDatabase
 {
 	TArray<FMdlPartDef> Parts;
 	TArray<FMdlStageDef> Stages;
+	FMdlLook Look;
 	FMdlTuning Tuning;
 	TArray<FMdlToolDef> Tools;
 	TMap<FName, FMdlHouseDef> Houses;
@@ -128,6 +145,8 @@ struct MINIDELIER_API FMdlDatabase
 	/** 실패하면 OutError에 원인 기록 */
 	bool Load(FString& OutError);
 	const FMdlPartDef* FindPart(FName Id) const;
+	/** 스테이지에 나오는 부품 */
+	TArray<FMdlPartDef> GetStageParts(const FMdlStageDef& Stage) const;
 	const FMdlToolDef* FindTool(FName Id) const;
 	/** 강화 전 한 번에 드는 개수 */
 	int32 GetBaseHandCapacity() const;

@@ -117,6 +117,7 @@ void AMdlGameMode::StartPlay()
 	int32 StartStage = 0;
 #if !UE_BUILD_SHIPPING
 	bAutoRun = FParse::Param(CommandLine, TEXT("MdlAuto"));
+	bAutoView = FParse::Param(CommandLine, TEXT("MdlView"));
 	FParse::Value(CommandLine, TEXT("MdlBench="), BenchParts);
 	if (bAutoRun)
 	{
@@ -151,10 +152,7 @@ void AMdlGameMode::StartPlay()
 	}
 
 	const FMdlStageDef& Stage = GetStage();
-	for (const FName PartId : Stage.PartIds)
-	{
-		Kinds.Add(*Database.FindPart(PartId));
-	}
+	Kinds = Database.GetStageParts(Stage);
 
 	TArray<int32> Counts = Stage.Counts;
 #if !UE_BUILD_SHIPPING
@@ -237,7 +235,7 @@ void AMdlGameMode::StartPlay()
 
 	UWorld* World = GetWorld();
 	Bench = World->SpawnActor<AMdlWorkbenchSet>();
-	Bench->Setup(Stage.ViewDistance * 0.3, true);
+	Bench->Setup(Stage.ViewDistance * 0.3, true, Database.Look);
 	Pile = World->SpawnActor<AMdlPartPile>();
 	Pile->Build(Kinds, InPile, Stage.PileSeed, Stage.PileCenter, Stage.PileHalf);
 	Cabinet = World->SpawnActor<AMdlDrawerCabinet>();
@@ -371,6 +369,11 @@ void AMdlGameMode::SetShopOpen(bool bOpen)
 	{
 		Screen = bOpen ? EMdlScreen::Shop : EMdlScreen::None;
 	}
+}
+
+FVector2D AMdlGameMode::GetTableHalf() const
+{
+	return Bench->GetTableHalf();
 }
 
 void AMdlGameMode::TogglePause()
@@ -663,7 +666,7 @@ void AMdlGameMode::TickAutoRun()
 	AMdlWorkbenchPawn* Pawn = Controller ? Cast<AMdlWorkbenchPawn>(Controller->GetPawn()) : nullptr;
 	if (Pawn)
 	{
-		Pawn->SetAutoPlay(Now > 5.f && !IsScreenOpen());
+		Pawn->SetAutoPlay(Now > 5.f && !IsScreenOpen() && !bAutoView);
 	}
 
 	AMdlHud* Hud = Controller ? Cast<AMdlHud>(Controller->GetHUD()) : nullptr;
@@ -684,6 +687,16 @@ void AMdlGameMode::TickAutoRun()
 				Hud->ClickContinue();
 				UE_LOG(LogMdl, Display, TEXT("%s 버튼: 닫힘 %s"), bPostcard ? TEXT("엽서") : TEXT("선물"), Screen != (bPostcard ? EMdlScreen::Postcard : EMdlScreen::Gift) ? TEXT("예") : TEXT("아니오"));
 			}
+		}
+		return;
+	}
+
+	if (bAutoView)
+	{
+		if (Pawn && Now > 5.f && Pawn->TickViewTest())
+		{
+			bAutoRun = false;
+			FPlatformMisc::RequestExit(false);
 		}
 		return;
 	}

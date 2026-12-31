@@ -2,13 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
+#include "MdlViewRange.h"
 #include "MdlWorkbenchPawn.generated.h"
 
 class AMdlGameMode;
 class UCameraComponent;
 class UStaticMeshComponent;
 
-/** 고정 카메라와 마우스 조작. 손에 든 부품과 튕긴 부품을 움직임 */
+/** 내려다보는 카메라와 마우스, 키보드 조작. 손에 든 부품과 튕긴 부품을 움직임 */
 UCLASS()
 class AMdlWorkbenchPawn : public APawn
 {
@@ -25,6 +26,10 @@ public:
 	void SetAutoPlay(bool bEnable) { bAutoPlay = bEnable; }
 	FString GetAutoReport() const;
 	bool IsFlipped() const { return bFlipped; }
+#if !UE_BUILD_SHIPPING
+	/** 실제 키 입력으로 시야 이동을 점검. 끝나면 true */
+	bool TickViewTest();
+#endif
 
 private:
 	struct FHeld
@@ -54,8 +59,13 @@ private:
 	void ToggleShop();
 	void TogglePause();
 	void FlipHeld();
+	/** Space. 기본 시점으로 */
+	void ResetView();
 
 	void Zoom(float Factor);
+	/** 화면이 열려 있거나 완성 연출 중이면 시야를 움직이지 않음 */
+	bool CanMoveView() const;
+	void UpdatePan(float DeltaSeconds);
 	/** 마우스 위치. 자동 진행 중에는 가상 커서 */
 	bool GetCursor(FVector2D& Screen) const;
 	bool GetCursorRay(FVector& Origin, FVector& Dir) const;
@@ -117,7 +127,7 @@ private:
 
 	/** 스테이지마다 다른 기본 시점 */
 	FVector DefaultFocus = FVector::ZeroVector;
-	float FarDistance = 305.f;
+	FMdlViewRange ViewRange;
 	FVector Focus;
 	FVector FocusTarget;
 	float Distance = 0.f;
@@ -151,4 +161,8 @@ private:
 	int32 AutoTrays = 0;
 	int32 AutoNudges = 0;
 	int32 AutoFlips = 0;
+	int32 ViewTestStep = 0;
+	double ViewTestTime = 0.0;
+	FVector ViewTestStart = FVector::ZeroVector;
+	int32 ViewTestFails = 0;
 };
