@@ -328,7 +328,8 @@ bool FMdlUpgradesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("1스테이지에서 자석 구매 불가"), Upgrades.TryBuy(Magnet, 1, Coins));
 	TestTrue(TEXT("손바닥 뒤에는 핀셋 구매"), Upgrades.TryBuy(Tweezers, 1, Coins));
 	TestTrue(TEXT("2스테이지에서 자석 구매"), Upgrades.TryBuy(Magnet, 2, Coins));
-	TestEqual(TEXT("비용 합계"), Coins, 1000 - 40 - 80);
+	TestEqual(TEXT("비용 합계"), Coins, 1000 - 40);
+	TestEqual(TEXT("자석 첫 단계"), Upgrades.GetLevel(Magnet.Id), 1);
 
 	Coins = 100000;
 	while (Upgrades.TryBuy(Palm, 1, Coins)) {}
@@ -412,8 +413,8 @@ bool FMdlDesignDataTest::RunTest(const FString& Parameters)
 
 	// 기획서 강화 표와 대조
 	const TArray<TPair<FName, int32>> ToolCosts = {
-		{ TEXT("palm"), 1420 }, { TEXT("tweezers"), 940 }, { TEXT("magnet"), 1280 },
-		{ TEXT("magnifier"), 500 }, { TEXT("tray"), 1400 }, { TEXT("autosorter"), 660 } };
+		{ TEXT("palm"), 1420 }, { TEXT("tweezers"), 940 }, { TEXT("magnet"), 1340 },
+		{ TEXT("magnifier"), 400 }, { TEXT("tray"), 1320 }, { TEXT("autosorter"), 780 } };
 	int32 Sum = 0;
 	for (const TPair<FName, int32>& Expected : ToolCosts)
 	{
@@ -427,6 +428,8 @@ bool FMdlDesignDataTest::RunTest(const FString& Parameters)
 		{
 			Cost += Value;
 		}
+		// 선물 상자로 받는 도구는 첫 단계가 무료
+		TestEqual(TEXT("첫 단계 무료 여부"), Tool->Costs[0] == 0, Tool->UnlockStage > 1);
 		TestEqual(*FString::Printf(TEXT("%s 비용 합계"), *Expected.Key.ToString()), Cost, Expected.Value);
 		Sum += Cost;
 	}

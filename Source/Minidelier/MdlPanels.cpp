@@ -112,13 +112,16 @@ void SMdlGift::Construct(const FArguments& Args, AMdlGameMode* InMode)
 	const TSharedRef<SVerticalBox> Tools = SNew(SVerticalBox);
 	for (const FMdlToolDef* Tool : InMode->GetGiftTools())
 	{
-		const bool bFree = Tool->Costs[0] == 0;
+		const FMdlToolOffer Offer = InMode->GetOffer(*Tool);
+		const FText Note = Tool->Costs[0] > 0 ? FMdlStrings::Get(TEXT("gift.shop"))
+			: Offer.bNeedsTool ? FText::Format(FMdlStrings::Get(TEXT("gift.need_tool")), InMode->GetToolName(Tool->RequiredTool), Tool->RequiredLevel)
+			: FMdlStrings::Get(TEXT("gift.free"));
 		Tools->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 26.f)
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[MdlUi::MakeText(38, FMdlStrings::Get(Tool->NameKey))]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f)[MdlUi::MakeText(22, FMdlStrings::Get(TEXT("gift.") + Tool->Id.ToString()))]
-			+ SVerticalBox::Slot().AutoHeight()[MdlUi::MakeText(17, FMdlStrings::Get(bFree ? TEXT("gift.free") : TEXT("gift.shop")), FSlateColor(FLinearColor(1.f, 0.78f, 0.25f)))]
+			+ SVerticalBox::Slot().AutoHeight()[MdlUi::MakeText(17, Note, FSlateColor(FLinearColor(1.f, 0.78f, 0.25f)))]
 		];
 	}
 	Button = MdlUi::MakeButton(FMdlStrings::Get(TEXT("gift.take")), CloseScreen(InMode));

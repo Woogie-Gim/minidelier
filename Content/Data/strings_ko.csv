@@ -47,10 +47,11 @@ shop.value.magnet,{0}cm
 shop.value.none,없음
 shop.change,{0} → {1}
 shop.buy,{0} 코인으로 강화
+shop.free,무료로 받기
 shop.short,{0} 코인 (부족 {1})
 shop.effect.magnifier,같은 종류가 빛나는 범위
-shop.value.magnifier,커서 주변 {0}cm
-shop.value.magnifier.2,작업대 전체
+shop.value.magnifier,주변 {0}cm
+shop.value.magnifier.2,전체
 rule.shape,모양이 같은 부품끼리 같은 서랍에 넣어요
 rule.color,모양이 같아도 색이 다르면 다른 서랍에 넣어요
 postcard.number,{0}번째 주문
@@ -59,6 +60,7 @@ gift.title,선물 상자가 도착했어요
 gift.take,받기
 gift.free,첫 단계는 무료예요. 바로 쓸 수 있어요
 gift.shop,강화 화면(Tab)에서 살 수 있어요
+gift.need_tool,{0} {1}단계를 사면 무료로 받아요
 gift.magnet,집은 부품 주변의 같은 종류를 함께 끌어와요
 gift.magnifier,손에 든 것과 같은 종류가 빛나요
 pause.title,잠시 쉬는 중

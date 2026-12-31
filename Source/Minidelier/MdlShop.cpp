@@ -111,6 +111,10 @@ TSharedRef<SWidget> SMdlShop::MakeCard(const FMdlToolDef& Tool)
 		{
 			return FMdlStrings::Get(TEXT("shop.locked"));
 		}
+		if (Offer.Cost == 0)
+		{
+			return FMdlStrings::Get(TEXT("shop.free"));
+		}
 		return Offer.Short > 0 ? FText::Format(FMdlStrings::Get(TEXT("shop.short")), Offer.Cost, Offer.Short)
 			: FText::Format(FMdlStrings::Get(TEXT("shop.buy")), Offer.Cost);
 	});

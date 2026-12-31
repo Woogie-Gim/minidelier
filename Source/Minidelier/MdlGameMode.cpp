@@ -228,12 +228,15 @@ void AMdlGameMode::StartPlay()
 	}
 	else
 	{
-		// 움직이기 전의 더미는 보이지 않음
-		Pile->SetActorTickEnabled(false);
 		Screen = EMdlScreen::Postcard;
 	}
 
 	Super::StartPlay();
+	if (!bIntroSeen)
+	{
+		// 움직이기 전의 더미는 보이지 않음. BeginPlay가 틱을 다시 켜므로 그 뒤에 끔
+		Pile->SetActorTickEnabled(false);
+	}
 }
 
 void AMdlGameMode::EndPlay(const EEndPlayReason::Type Reason)
@@ -486,7 +489,7 @@ void AMdlGameMode::TickAutoRun()
 		AutoShopTime = Now;
 		AutoShopStep = 1;
 	}
-	else if (AutoShopStep > 0 && AutoShopStep < 5 && Now > AutoShopTime + AutoSpeed)
+	else if (AutoShopStep > 0 && AutoShopStep < 7 && Now > AutoShopTime + AutoSpeed)
 	{
 		AutoShopTime = Now;
 		if (AutoShopStep == 1)
@@ -509,13 +512,23 @@ void AMdlGameMode::TickAutoRun()
 		{
 			Shoot(TEXT("shop_after"));
 		}
-		else
+		else if (AutoShopStep == 4)
 		{
 			SetShopOpen(false);
+			TogglePause();
+		}
+		else if (AutoShopStep == 5)
+		{
+			Shoot(TEXT("pause"));
+		}
+		else
+		{
+			TogglePause();
+			UE_LOG(LogMdl, Display, TEXT("일시정지: 닫힘 %s"), IsScreenOpen() ? TEXT("아니오") : TEXT("예"));
 		}
 		++AutoShopStep;
 	}
-	else if (AutoShopStep == 5 && !FParse::Param(FCommandLine::Get(), TEXT("MdlNoBuy")))
+	else if (AutoShopStep == 7 && !FParse::Param(FCommandLine::Get(), TEXT("MdlNoBuy")))
 	{
 		for (const FMdlToolDef* Tool : GetShopTools())
 		{
