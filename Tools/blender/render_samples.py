@@ -1,6 +1,6 @@
 """견본 렌더. 사용: blender --background --factory-startup --python 이파일 -- 종류 저장경로 [초안]
 
-종류: brick_before, brick_after, materials, palette, parts, all_parts, report, house, house_game, house_view, house_screen
+종류: brick_before, brick_after, materials, palette, parts, all_parts, furniture, showcase, report, house, house_game, house_view, house_screen
 house_view는 게임 카메라와 같은 위치에서 집만 확대하고 house_screen은 게임 화면 전체 구도. --house=이름으로 집을 고르고 --yaw=각도로 방향을 바꿔 봄
 같은 종류는 카메라와 조명이 항상 같음. 이미 있는 파일은 덮어쓰지 않음
 """
@@ -15,6 +15,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bases
+import furniture
 import houses
 import mdl_parts as mp
 import world_parts
@@ -166,6 +167,25 @@ def shot_all_parts():
     camera((0, -78, 96), (0, -1.0, 0.5), 38)
 
 
+def shot_furniture():
+    """서랍 두 칸과 도구 6종"""
+    stage(30)
+    spots = {"tray": (-14, 14), "cabinet": (0, 14), "bracket": (8, 20), "tool_palm": (-22, -16), "tool_tweezers": (-22, -2), "tool_magnet": (-22, 34),
+             "tool_magnifier": (-4, -16), "tool_tray": (16, -12), "tool_autosorter": (10, 36)}
+    for name, (x, y) in spots.items():
+        z = 12.0 if name == "bracket" else 0.0
+        place(furniture.make(name), Matrix.Translation((x, -y, z)))
+        if name in ("tray", "cabinet"):
+            place(furniture.make(name), Matrix.Translation((x, -y - 13, z)))
+    camera((-72, -10, 74), (-3, -10, 2), 46)
+
+
+def shot_showcase():
+    stage(90)
+    place(furniture.make("showcase"), Matrix())
+    camera((-210, 40, 90), (0, 0, 46), 40)
+
+
 def shot_parts():
     stage(18)
     for i, (name, (size, make)) in enumerate(mp.BAKERY.items()):
@@ -259,7 +279,7 @@ def main():
     scene.render.resolution_x, scene.render.resolution_y = (full[0] * 11 // 20, full[1] * 11 // 20) if draft else full
     {
         "brick_before": lambda: shot_brick(False), "brick_after": lambda: shot_brick(True),
-        "materials": shot_materials, "palette": shot_palette, "parts": shot_parts, "all_parts": shot_all_parts,
+        "materials": shot_materials, "palette": shot_palette, "parts": shot_parts, "all_parts": shot_all_parts, "furniture": shot_furniture, "showcase": shot_showcase,
         "house": lambda: shot_house("front", house), "house_game": lambda: shot_house("game", house, yaw),
         "house_view": lambda: shot_house("view", house, yaw), "house_screen": lambda: shot_house("screen", house, yaw),
     }[kind]()

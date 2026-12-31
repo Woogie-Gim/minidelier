@@ -76,7 +76,20 @@ def finish(s, name):
     return mesh
 
 
-def make(house, radius):
+def make_water(yaw=0.0):
+    """폭포만. 게임에서는 흐르는 재질을 입힘"""
+    s = mp.Shape(42)
+    water(s, cliff_layout)
+    return turned(finish(s, "SM_water_cliff"), yaw)
+
+
+def turned(mesh, yaw):
+    """언리얼의 yaw만큼 돌림"""
+    mesh.transform(__import__("mathutils").Matrix.Rotation(math.radians(-yaw), 4, "Z"))
+    return mesh
+
+
+def make(house, radius, yaw=0.0, with_water=True):
     s = mp.Shape(41)
     if house == "hanok":
         # 풀밭 둘레 안에 다진 흙마당
@@ -95,7 +108,8 @@ def make(house, radius):
         slab(s, c.SUMMIT, 0.3, 0.6 + c.TOP, "Stone_slate", "Plant_olive")
         slab(s, c.POOL, 0.3, 0.72, "Glass_teal", "Glass_teal")
         slab(s, c.STREAM, 0.6 + c.TOP - 0.2, 0.6 + c.TOP + 0.12, "Glass_teal", "Glass_teal")
-        water(s, c)
+        if with_water:
+            water(s, c)
     else:
         disc(s, radius, "Plant_olive")
-    return finish(s, "SM_base_" + house)
+    return turned(finish(s, "SM_base_" + house), yaw)

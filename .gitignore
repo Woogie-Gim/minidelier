@@ -13,3 +13,5 @@ Releases/
 *.blend1
 __pycache__/
 .claude/settings.local.json
+# make_audio.py로 다시 만들 수 있는 큰 원본
+SourceAssets/Audio/music_*.wav
