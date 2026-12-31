@@ -42,6 +42,10 @@ public:
 	/** 해당 부품이 이 위치에 놓일 때의 중심 높이 */
 	float GetRestHeight(int32 Item, const FVector2D& Location) const;
 	void SetHovered(int32 Item);
+	/** 돋보기. Kind가 INDEX_NONE이면 끔 */
+	void SetMagnifier(int32 Kind, const FVector2D& Center, double Radius);
+	/** 남은 부품 전체를 은은하게 빛냄 */
+	void SetLastGlow(bool bEnable) { bLastGlow = bEnable; }
 	bool IsSettling() const { return bDirty || !Moving.IsEmpty(); }
 
 	virtual void Tick(float DeltaSeconds) override;
@@ -62,6 +66,7 @@ private:
 		float TargetZ = 0.f;
 		float VelocityZ = 0.f;
 		float Delay = 0.f;
+		float Glow = 0.f;
 		bool bInPile = false;
 		bool bMoving = false;
 	};
@@ -71,6 +76,7 @@ private:
 	/** 현재 자세에서 제자리로 움직이기 시작 */
 	void Release(int32 Item, const FTransform& From, float VelocityZ);
 	void Settle();
+	void UpdateGlow();
 	void WriteInstance(const FItem& Item);
 	void RandomizePose(FItem& Item);
 
@@ -90,4 +96,8 @@ private:
 	FMdlHeightField Field;
 	FRandomStream Random;
 	int32 Hovered = INDEX_NONE;
+	int32 MagnifierKind = INDEX_NONE;
+	FVector2D MagnifierCenter = FVector2D::ZeroVector;
+	double MagnifierRadius = 0.0;
+	bool bLastGlow = false;
 };

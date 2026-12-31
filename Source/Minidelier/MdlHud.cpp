@@ -4,6 +4,7 @@
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "MdlGameMode.h"
+#include "MdlPanels.h"
 #include "MdlShop.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
@@ -68,6 +69,11 @@ void AMdlHud::BeginPlay()
 		const float Pulse = WeakHud.IsValid() ? WeakHud->CoinPulse : 0.f;
 		return TOptional<FSlateRenderTransform>(FSlateRenderTransform(1.f + 0.18f * Pulse));
 	}));
+
+	const auto ShowOn = [WeakMode](EMdlScreen Screen)
+	{
+		return TAttribute<EVisibility>::CreateLambda([WeakMode, Screen]() { return WeakMode.IsValid() && WeakMode->GetScreen() == Screen ? EVisibility::Visible : EVisibility::Collapsed; });
+	};
 
 	LastCoins = GameMode->GetSession().GetCoins();
 	Root = SNew(SDPIScaler)
@@ -153,7 +159,22 @@ void AMdlHud::BeginPlay()
 			+ SOverlay::Slot()
 			[
 				SAssignNew(Shop, SMdlShop, GameMode)
-				.Visibility_Lambda([WeakMode]() { return WeakMode.IsValid() && WeakMode->IsShopOpen() ? EVisibility::Visible : EVisibility::Collapsed; })
+				.Visibility(ShowOn(EMdlScreen::Shop))
+			]
+			+ SOverlay::Slot()
+			[
+				SAssignNew(Postcard, SMdlPostcard, GameMode)
+				.Visibility(ShowOn(EMdlScreen::Postcard))
+			]
+			+ SOverlay::Slot()
+			[
+				SAssignNew(Gift, SMdlGift, GameMode)
+				.Visibility(ShowOn(EMdlScreen::Gift))
+			]
+			+ SOverlay::Slot()
+			[
+				SNew(SMdlPause, GameMode)
+				.Visibility(ShowOn(EMdlScreen::Pause))
 			]
 		];
 	Viewport->AddViewportWidgetContent(Root.ToSharedRef());
@@ -169,6 +190,8 @@ void AMdlHud::EndPlay(const EEndPlayReason::Type Reason)
 		}
 		OpenButton.Reset();
 		Shop.Reset();
+		Postcard.Reset();
+		Gift.Reset();
 		Root.Reset();
 	}
 	Super::EndPlay(Reason);
@@ -188,6 +211,19 @@ void AMdlHud::ClickShopButton(int32 Index) const
 	if (Shop.IsValid())
 	{
 		SendClick(Shop->GetButtonCenter(Index));
+	}
+}
+
+void AMdlHud::ClickContinue() const
+{
+	const AMdlGameMode* GameMode = GetWorld()->GetAuthGameMode<AMdlGameMode>();
+	if (Postcard.IsValid() && GameMode->GetScreen() == EMdlScreen::Postcard)
+	{
+		SendClick(Postcard->GetButtonCenter());
+	}
+	else if (Gift.IsValid() && GameMode->GetScreen() == EMdlScreen::Gift)
+	{
+		SendClick(Gift->GetButtonCenter());
 	}
 }
 

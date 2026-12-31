@@ -4,11 +4,13 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "MdlDrawerCabinet.h"
 #include "MdlHouse.h"
 #include "MdlHud.h"
 #include "MdlPartPile.h"
 #include "MdlSaveGame.h"
+#include "MdlSettings.h"
 #include "MdlWorkbenchPawn.h"
 #include "MdlWorkbenchSet.h"
 #include "Misc/CommandLine.h"
@@ -87,6 +89,7 @@ AMdlGameMode::AMdlGameMode()
 void AMdlGameMode::StartPlay()
 {
 	FMdlStrings::Load(TEXT("ko"));
+	FMdlSettings::Load();
 
 	FString Error;
 	if (!Database.Load(Error))
@@ -214,7 +217,21 @@ void AMdlGameMode::StartPlay()
 	bFinished = Session.IsStageComplete();
 	House->OnPartPlaced.AddUObject(this, &AMdlGameMode::HandlePartPlaced);
 	House->OnStepFinished.AddUObject(this, &AMdlGameMode::HandleStepFinished);
+	Pace.Init(Save ? Save->ActiveSeconds : 0.f, Stage.AverageMinutes, Database.Tuning.IdleSeconds, Database.Tuning.BoostPerMinute);
 	bReady = true;
+
+	// 엽서를 도입하기 전 저장은 진행한 흔적이 있으면 본 것으로 처리
+	bIntroSeen = BenchParts > 0 || (Save && (Save->bIntroSeen || Session.GetRemaining() < Session.GetTotal()));
+	if (bIntroSeen)
+	{
+		BeginPlayStage();
+	}
+	else
+	{
+		// 움직이기 전의 더미는 보이지 않음
+		Pile->SetActorTickEnabled(false);
+		Screen = EMdlScreen::Postcard;
+	}
 
 	Super::StartPlay();
 }
@@ -223,6 +240,75 @@ void AMdlGameMode::EndPlay(const EEndPlayReason::Type Reason)
 {
 	SaveProgress();
 	Super::EndPlay(Reason);
+}
+
+void AMdlGameMode::BeginPlayStage()
+{
+	Screen = EMdlScreen::None;
+	bIntroSeen = true;
+	Pile->SetActorTickEnabled(true);
+}
+
+void AMdlGameMode::CloseScreen()
+{
+	if (Screen == EMdlScreen::Postcard && !GetGiftTools().IsEmpty())
+	{
+		Screen = EMdlScreen::Gift;
+		PlaySfx(TEXT("step"));
+		return;
+	}
+	if (Screen == EMdlScreen::Postcard || Screen == EMdlScreen::Gift)
+	{
+		// 첫 단계가 무료인 도구는 받자마자 사용
+		for (const FMdlToolDef* Tool : GetGiftTools())
+		{
+			if (Tool->Costs[0] == 0 && Upgrades.GetLevel(Tool->Id) == 0)
+			{
+				BuyTool(Tool->Id);
+			}
+		}
+		PlaySfx(TEXT("drop"));
+		BeginPlayStage();
+		SaveProgress();
+		return;
+	}
+	Screen = EMdlScreen::None;
+}
+
+void AMdlGameMode::SetShopOpen(bool bOpen)
+{
+	if (bReady && Screen == (bOpen ? EMdlScreen::None : EMdlScreen::Shop))
+	{
+		Screen = bOpen ? EMdlScreen::Shop : EMdlScreen::None;
+	}
+}
+
+void AMdlGameMode::TogglePause()
+{
+	if (!bReady)
+	{
+		return;
+	}
+	if (Screen == EMdlScreen::None)
+	{
+		Screen = EMdlScreen::Pause;
+	}
+	else if (Screen == EMdlScreen::Pause || Screen == EMdlScreen::Shop)
+	{
+		Screen = EMdlScreen::None;
+	}
+}
+
+void AMdlGameMode::QuitGame()
+{
+	// 저장은 EndPlay에서
+	UKismetSystemLibrary::QuitGame(this, GetWorld()->GetFirstPlayerController(), EQuitPreference::Quit, false);
+}
+
+TArray<const FMdlToolDef*> AMdlGameMode::GetGiftTools() const
+{
+	const int32 Number = GetStage().Number;
+	return Number > 1 ? GetShopTools().FilterByPredicate([Number](const FMdlToolDef* Tool) { return Tool->UnlockStage == Number; }) : TArray<const FMdlToolDef*>();
 }
 
 float AMdlGameMode::GetToolValue(FName Id) const
@@ -234,7 +320,7 @@ float AMdlGameMode::GetToolValue(FName Id) const
 TArray<const FMdlToolDef*> AMdlGameMode::GetShopTools() const
 {
 	TArray<const FMdlToolDef*> Result;
-	for (const TCHAR* Id : { TEXT("palm"), TEXT("tweezers"), TEXT("magnet") })
+	for (const TCHAR* Id : { TEXT("palm"), TEXT("tweezers"), TEXT("magnet"), TEXT("magnifier") })
 	{
 		if (const FMdlToolDef* Tool = Database.FindTool(Id))
 		{
@@ -293,10 +379,14 @@ void AMdlGameMode::SaveProgress(int32 NextStage)
 	}
 	UMdlSaveGame* Save = NewObject<UMdlSaveGame>();
 	Save->Write(GetStage(), Session, Upgrades);
+	Save->bIntroSeen = bIntroSeen;
+	Save->ActiveSeconds = Pace.GetActiveSeconds();
 	if (NextStage != INDEX_NONE)
 	{
 		Save->StageId = Database.Stages[NextStage].Id;
 		Save->Deposited.Reset();
+		Save->bIntroSeen = false;
+		Save->ActiveSeconds = 0.f;
 	}
 	if (!UGameplayStatics::SaveGameToSlot(Save, SaveSlot, 0))
 	{
@@ -332,6 +422,12 @@ void AMdlGameMode::Reload()
 void AMdlGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (bReady && !IsScreenOpen() && !Session.IsStageComplete())
+	{
+		Pace.Tick(DeltaSeconds, bActed);
+		Pile->SetLastGlow(Session.GetRemaining() <= Database.Tuning.LastPartsGlow);
+	}
+	bActed = false;
 	if (bReady && Benchmark.IsRunning())
 	{
 		Benchmark.Tick(*this);
@@ -357,10 +453,30 @@ void AMdlGameMode::TickAutoRun()
 	AMdlWorkbenchPawn* Pawn = Controller ? Cast<AMdlWorkbenchPawn>(Controller->GetPawn()) : nullptr;
 	if (Pawn)
 	{
-		Pawn->SetAutoPlay(Now > 5.f && !bShopOpen);
+		Pawn->SetAutoPlay(Now > 5.f && !IsScreenOpen());
 	}
 
 	AMdlHud* Hud = Controller ? Cast<AMdlHud>(Controller->GetHUD()) : nullptr;
+
+	// 엽서와 선물은 화면을 저장한 뒤 실제 버튼을 누름
+	if (Hud && (Screen == EMdlScreen::Postcard || Screen == EMdlScreen::Gift))
+	{
+		const bool bPostcard = Screen == EMdlScreen::Postcard;
+		if (Now > AutoIntroTime + AutoSpeed)
+		{
+			AutoIntroTime = Now;
+			if (AutoIntroStep++ % 2 == 0)
+			{
+				Shoot(bPostcard ? TEXT("postcard") : TEXT("gift"));
+			}
+			else
+			{
+				Hud->ClickContinue();
+				UE_LOG(LogMdl, Display, TEXT("%s 버튼: 닫힘 %s"), bPostcard ? TEXT("엽서") : TEXT("선물"), Screen != (bPostcard ? EMdlScreen::Postcard : EMdlScreen::Gift) ? TEXT("예") : TEXT("아니오"));
+			}
+		}
+		return;
+	}
 
 	// 처음 살 수 있게 되면 부품을 든 채 실제 버튼을 누름. 그 뒤로는 바로 구매
 	if (AutoShopStep == 0 && Now > 5.f && CanBuyAny() && Hud && (Session.GetHeldCount() > 0 || bFinished))
@@ -375,7 +491,7 @@ void AMdlGameMode::TickAutoRun()
 		AutoShopTime = Now;
 		if (AutoShopStep == 1)
 		{
-			UE_LOG(LogMdl, Display, TEXT("강화 열기 버튼: 열림 %s, 손 %d -> %d개"), bShopOpen ? TEXT("예") : TEXT("아니오"), AutoShopHeld, Session.GetHeldCount());
+			UE_LOG(LogMdl, Display, TEXT("강화 열기 버튼: 열림 %s, 손 %d -> %d개"), IsShopOpen() ? TEXT("예") : TEXT("아니오"), AutoShopHeld, Session.GetHeldCount());
 			Shoot(TEXT("shop_before"));
 		}
 		else if (AutoShopStep == 2)
@@ -450,7 +566,7 @@ void AMdlGameMode::PlaySfx(FName Name, float Pitch, float Volume) const
 {
 	if (const TObjectPtr<USoundBase>* Sound = Sounds.Find(Name))
 	{
-		UGameplayStatics::PlaySound2D(this, *Sound, Volume, Pitch);
+		UGameplayStatics::PlaySound2D(this, *Sound, Volume * FMdlSettings::GetVolume(), Pitch);
 	}
 }
 

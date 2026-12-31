@@ -104,6 +104,12 @@ void AMdlWorkbenchPawn::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AMdlWorkbenchPawn::ZoomIn);
 	Input->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AMdlWorkbenchPawn::ZoomOut);
 	Input->BindKey(EKeys::Tab, IE_Pressed, this, &AMdlWorkbenchPawn::ToggleShop);
+	Input->BindKey(EKeys::F, IE_Pressed, this, &AMdlWorkbenchPawn::FlipHeld);
+	Input->BindKey(EKeys::Escape, IE_Pressed, this, &AMdlWorkbenchPawn::TogglePause);
+#if WITH_EDITOR
+	// 에디터에서는 Esc가 플레이를 끝냄
+	Input->BindKey(EKeys::P, IE_Pressed, this, &AMdlWorkbenchPawn::TogglePause);
+#endif
 	Input->BindKey(EKeys::R, IE_Pressed, this, &AMdlWorkbenchPawn::ResetGame);
 }
 
@@ -134,7 +140,7 @@ void AMdlWorkbenchPawn::PressPrimary()
 {
 	FVector Origin;
 	FVector Dir;
-	if (!GameMode || !GameMode->IsReady() || GameMode->IsShopOpen() || !GetCursorRay(Origin, Dir))
+	if (!GameMode || !GameMode->IsReady() || GameMode->IsScreenOpen() || !GetCursorRay(Origin, Dir))
 	{
 		return;
 	}
@@ -194,7 +200,7 @@ void AMdlWorkbenchPawn::ReleasePrimary()
 
 void AMdlWorkbenchPawn::PressSecondary()
 {
-	if (!GameMode || !GameMode->IsReady() || GameMode->IsShopOpen())
+	if (!GameMode || !GameMode->IsReady() || GameMode->IsScreenOpen())
 	{
 		return;
 	}
@@ -246,6 +252,26 @@ void AMdlWorkbenchPawn::ToggleShop()
 		bDragging = false;
 		bRotating = false;
 		GameMode->SetShopOpen(!GameMode->IsShopOpen());
+	}
+}
+
+void AMdlWorkbenchPawn::TogglePause()
+{
+	if (GameMode)
+	{
+		bDragging = false;
+		bRotating = false;
+		GameMode->TogglePause();
+	}
+}
+
+void AMdlWorkbenchPawn::FlipHeld()
+{
+	if (GameMode && !GameMode->IsScreenOpen() && !Held.IsEmpty())
+	{
+		bFlipped = !bFlipped;
+		GameMode->NotifyAction();
+		GameMode->PlaySfx(TEXT("pick"), 0.8f, 0.6f);
 	}
 }
 
@@ -307,6 +333,12 @@ void AMdlWorkbenchPawn::Tick(float DeltaSeconds)
 			UpdateDragPick();
 			UpdateHover();
 		}
+		// 넣는 중이나 누르고 있는 동안도 조작으로 봄
+		if (bAutoPlay || bDragging || DepositDrawer != INDEX_NONE || (bHasCursor && !Cursor.Equals(LastCursor, 0.5)))
+		{
+			GameMode->NotifyAction();
+		}
+		bFlipped = bFlipped && !Held.IsEmpty();
 		UpdateAutoPlay(DeltaSeconds);
 		UpdateDeposit(DeltaSeconds);
 		UpdateHeld(FMath::Min(DeltaSeconds, 0.1f));
@@ -351,6 +383,7 @@ void AMdlWorkbenchPawn::UpdateHover()
 		}
 	}
 	GameMode->GetPile()->SetHovered(Item);
+	GameMode->GetPile()->SetMagnifier(GameMode->GetSession().GetHeldKind(), FVector2D(HoldPoint), GameMode->GetMagnifierRadius());
 	GameMode->GetCabinet()->SetHovered(Drawer);
 }
 
@@ -481,6 +514,7 @@ void AMdlWorkbenchPawn::UpdateHeld(float DeltaSeconds)
 	const FMdlTuning& Tuning = GameMode->GetTuning();
 	const int32 Substeps = FMath::Max(1, FMath::CeilToInt32(DeltaSeconds * 120.f));
 	const double Step = DeltaSeconds / Substeps;
+	const FQuat Flip = bFlipped ? FQuat(FVector::ForwardVector, UE_DOUBLE_PI) : FQuat::Identity;
 	for (int32 Index = 0; Index < Held.Num(); ++Index)
 	{
 		FHeld& Part = Held[Index];
@@ -498,7 +532,7 @@ void AMdlWorkbenchPawn::UpdateHeld(float DeltaSeconds)
 		const FVector Flat(Part.Velocity.X, Part.Velocity.Y, 0.0);
 		const double Lean = FMath::Min(Flat.Size() * 0.0022, 0.55);
 		const FQuat Sway(FVector::CrossProduct(FVector::UpVector, Flat.GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector)), Lean);
-		const FQuat TargetRotation = Sway * FQuat(FVector::UpVector, 0.35 + Index * 0.25) * Kind.Rest;
+		const FQuat TargetRotation = Sway * FQuat(FVector::UpVector, 0.35 + Index * 0.25) * Flip * Kind.Rest;
 		Part.Rotation = FQuat::Slerp(Part.Rotation, TargetRotation, 1.0 - FMath::Exp(-16.0 * DeltaSeconds)).GetNormalized();
 		Meshes[Part.Component]->SetWorldLocationAndRotation(Part.Location, Part.Rotation);
 	}

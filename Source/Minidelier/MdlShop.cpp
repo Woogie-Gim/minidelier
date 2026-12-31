@@ -2,10 +2,12 @@
 
 #include "MdlData.h"
 #include "MdlGameMode.h"
+#include "MdlPanels.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SGridPanel.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -14,14 +16,7 @@ namespace
 	const FLinearColor Dim(0.55f, 0.55f, 0.55f);
 	const FLinearColor Gold(1.f, 0.78f, 0.25f);
 
-	TSharedRef<STextBlock> MakeText(int32 Size, TAttribute<FText> Text, TAttribute<FSlateColor> Color = FSlateColor(FLinearColor::White))
-	{
-		return SNew(STextBlock)
-			.Font(FCoreStyle::GetDefaultFontStyle("Bold", Size))
-			.ColorAndOpacity(MoveTemp(Color))
-			.Justification(ETextJustify::Center)
-			.Text(MoveTemp(Text));
-	}
+	using MdlUi::MakeText;
 
 	FText DescribeValue(const FMdlToolDef& Tool, int32 Level)
 	{
@@ -29,6 +24,12 @@ namespace
 		if (Value <= 0.f)
 		{
 			return FMdlStrings::Get(TEXT("shop.value.none"));
+		}
+		// 숫자로 말하기 어려운 단계는 따로 적은 문구 사용
+		const FString LevelKey = FString::Printf(TEXT("shop.value.%s.%d"), *Tool.Id.ToString(), Level);
+		if (FMdlStrings::Contains(LevelKey))
+		{
+			return FMdlStrings::Get(LevelKey);
 		}
 		const bool bWhole = FMath::IsNearlyEqual(Value, FMath::RoundToFloat(Value), 0.001f);
 		const FString Number = bWhole ? FString::FromInt(FMath::RoundToInt32(Value)) : FString::Printf(TEXT("%.2f"), Value);
@@ -39,10 +40,12 @@ namespace
 void SMdlShop::Construct(const FArguments& Args, AMdlGameMode* InMode)
 {
 	Mode = InMode;
-	const TSharedRef<SHorizontalBox> Cards = SNew(SHorizontalBox);
+	// 한 줄에 3장
+	const TSharedRef<SGridPanel> Cards = SNew(SGridPanel);
 	for (const FMdlToolDef* Tool : InMode->GetShopTools())
 	{
-		Cards->AddSlot().AutoWidth().Padding(12.f, 0.f)[MakeCard(*Tool)];
+		const int32 Index = Buttons.Num();
+		Cards->AddSlot(Index % 3, Index / 3).Padding(12.f, 8.f)[MakeCard(*Tool)];
 	}
 
 	ChildSlot
@@ -171,6 +174,5 @@ TSharedRef<SWidget> SMdlShop::MakeCard(const FMdlToolDef& Tool)
 
 FVector2D SMdlShop::GetButtonCenter(int32 Index) const
 {
-	const FGeometry& Geometry = Buttons[Index]->GetTickSpaceGeometry();
-	return FVector2D(Geometry.LocalToAbsolute(Geometry.GetLocalSize() * 0.5f));
+	return MdlUi::GetCenter(*Buttons[Index]);
 }

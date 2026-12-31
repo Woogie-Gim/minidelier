@@ -29,4 +29,10 @@ public:
 	int32 Coins = 0;
 	UPROPERTY()
 	TMap<FName, int32> ToolLevels;
+	/** 이 스테이지의 엽서와 선물을 이미 봤는지 */
+	UPROPERTY()
+	bool bIntroSeen = false;
+	/** 이 스테이지에서 조작한 시간(초) */
+	UPROPERTY()
+	float ActiveSeconds = 0.f;
 };

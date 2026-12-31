@@ -243,18 +243,37 @@ float AMdlPartPile::GetRestHeight(int32 Index, const FVector2D& Location) const
 
 void AMdlPartPile::SetHovered(int32 Index)
 {
-	if (Hovered == Index)
-	{
-		return;
-	}
-	if (Hovered != INDEX_NONE)
-	{
-		Meshes[Items[Hovered].Kind]->SetCustomDataValue(Items[Hovered].Instance, 0, 0.f, true);
-	}
 	Hovered = Index;
-	if (Hovered != INDEX_NONE)
+}
+
+void AMdlPartPile::SetMagnifier(int32 Kind, const FVector2D& Center, double Radius)
+{
+	MagnifierKind = Radius > 0.0 ? Kind : INDEX_NONE;
+	MagnifierCenter = Center;
+	MagnifierRadius = Radius;
+}
+
+void AMdlPartPile::UpdateGlow()
+{
+	const float Pulse = bLastGlow ? 0.3f + 0.2f * FMath::Sin(GetWorld()->GetTimeSeconds() * 2.5f) : 0.f;
+	for (const int32 Index : Order)
 	{
-		Meshes[Items[Hovered].Kind]->SetCustomDataValue(Items[Hovered].Instance, 0, 1.f, true);
+		FItem& Item = Items[Index];
+		float Glow = Pulse;
+		if (Item.Kind == MagnifierKind && FVector2D::DistSquared(FVector2D(Item.Location), MagnifierCenter) <= FMath::Square(MagnifierRadius))
+		{
+			Glow = FMath::Max(Glow, 0.6f);
+		}
+		if (Index == Hovered)
+		{
+			Glow = 1.f;
+		}
+		// 바뀐 것만 다시 씀
+		if (!FMath::IsNearlyEqual(Item.Glow, Glow, 0.01f))
+		{
+			Item.Glow = Glow;
+			Meshes[Item.Kind]->SetCustomDataValue(Item.Instance, 0, Glow, true);
+		}
 	}
 }
 
@@ -271,6 +290,7 @@ void AMdlPartPile::Tick(float DeltaSeconds)
 	{
 		Settle();
 	}
+	UpdateGlow();
 
 	const float Step = FMath::Min(DeltaSeconds, 0.033f);
 	const float Blend = 1.f - FMath::Exp(-14.f * Step);

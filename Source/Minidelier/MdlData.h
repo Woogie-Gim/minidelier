@@ -50,6 +50,11 @@ struct FMdlStageDef
 {
 	FName Id;
 	FString NameKey;
+	FString PostcardKey;
+	/** 이 스테이지에서 새로 배우는 분류 규칙 */
+	FString NewRule;
+	/** 넘기면 도구가 조금씩 빨라지는 시간(분) */
+	float AverageMinutes = 0.f;
 	int32 Number = 1;
 	int32 HouseSteps = 8;
 	/** 쏟아지는 위치를 정하는 고정 씨앗 */
@@ -87,6 +92,12 @@ struct FMdlTuning
 	float HoldDamping = 30.f;
 	float BounceSpeedUp = 230.f;
 	float BounceSpeedBack = 85.f;
+	/** 조작이 없으면 자리를 비운 것으로 보는 시간 */
+	float IdleSeconds = 30.f;
+	/** 평균 시간을 넘긴 1분마다 더하는 도구 속도 */
+	float BoostPerMinute = 0.05f;
+	/** 남은 부품이 이 수 이하면 빛남 */
+	int32 LastPartsGlow = 20;
 };
 
 /** Content/Data의 JSON 묶음 */
@@ -119,6 +130,7 @@ class MINIDELIER_API FMdlStrings
 public:
 	static bool Load(const FString& Language);
 	static FText Get(const FString& Key);
+	static bool Contains(const FString& Key) { return Table.Contains(Key); }
 
 private:
 	static bool ReadFile(const FString& Language, TMap<FString, FString>& OutTable);

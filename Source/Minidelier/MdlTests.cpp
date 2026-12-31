@@ -2,6 +2,7 @@
 #include "Engine/World.h"
 #include "MdlData.h"
 #include "MdlHeightField.h"
+#include "MdlPace.h"
 #include "Kismet/GameplayStatics.h"
 #include "MdlPartPile.h"
 #include "MdlSaveGame.h"
@@ -367,6 +368,8 @@ bool FMdlSaveTest::RunTest(const FString& Parameters)
 
 		UMdlSaveGame* Save = NewObject<UMdlSaveGame>();
 		Save->Write(Stage, Session, Upgrades);
+		Save->bIntroSeen = true;
+		Save->ActiveSeconds = 754.f;
 		TArray<uint8> Bytes;
 		TestTrue(TEXT("저장"), UGameplayStatics::SaveGameToMemory(Save, Bytes));
 		const UMdlSaveGame* Loaded = Cast<UMdlSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));
@@ -380,6 +383,8 @@ bool FMdlSaveTest::RunTest(const FString& Parameters)
 		FMdlUpgrades RestoredUpgrades;
 		Loaded->Read(Database, Stage, Restored, RestoredUpgrades);
 		TestTrue(TEXT("스테이지"), Loaded->StageId == Stage.Id);
+		TestTrue(TEXT("엽서를 본 기록"), Loaded->bIntroSeen);
+		TestEqual(TEXT("조작 시간"), Loaded->ActiveSeconds, 754.f);
 		for (int32 Kind = 0; Kind < Stage.Counts.Num(); ++Kind)
 		{
 			TestEqual(TEXT("서랍 수량"), Restored.GetDeposited(Kind), Session.GetDeposited(Kind));
@@ -456,11 +461,54 @@ bool FMdlHeightFieldTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlPaceTest, "Minidelier.Pace", TestFlags)
+bool FMdlPaceTest::RunTest(const FString& Parameters)
+{
+	FMdlPace Pace;
+	Pace.Init(0.f, 10.f, 30.f, 0.05f);
+	const auto Run = [&Pace](int32 Seconds, bool bActed)
+	{
+		for (int32 Second = 0; Second < Seconds; ++Second)
+		{
+			Pace.Tick(1.f, bActed);
+		}
+	};
+	Run(100, false);
+	TestEqual(TEXT("첫 조작 전에는 재지 않음"), Pace.GetActiveSeconds(), 0.f);
+	Run(599, true);
+	TestEqual(TEXT("평균 시간 안에서는 그대로"), Pace.GetBoost(), 1.f);
+	Run(3600, false);
+	TestTrue(TEXT("자리 비운 시간은 최대 30초만"), Pace.GetActiveSeconds() <= 629.f);
+	Pace.Init(660.f, 10.f, 30.f, 0.05f);
+	TestEqual(TEXT("1분 넘기면 5%"), Pace.GetBoost(), 1.05f);
+	Pace.Init(1200.f, 10.f, 30.f, 0.05f);
+	TestEqual(TEXT("10분 넘기면 50%"), Pace.GetBoost(), 1.5f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlStringsTest, "Minidelier.Strings", TestFlags)
 bool FMdlStringsTest::RunTest(const FString& Parameters)
 {
 	TestTrue(TEXT("한국어 문구 읽기"), FMdlStrings::Load(TEXT("ko")));
 	TestNotEqual(TEXT("키가 문구로 바뀜"), FMdlStrings::Get(TEXT("hud.coins")).ToString(), FString(TEXT("hud.coins")));
+	FMdlDatabase Database;
+	FString Error;
+	if (TestTrue(TEXT("데이터 읽기"), Database.Load(Error)))
+	{
+		for (const FMdlStageDef& Stage : Database.Stages)
+		{
+			TestTrue(TEXT("엽서 문구"), FMdlStrings::Contains(Stage.PostcardKey));
+			TestTrue(TEXT("규칙 문구"), FMdlStrings::Contains(TEXT("rule.") + Stage.NewRule));
+			TestTrue(TEXT("평균 시간"), Stage.AverageMinutes > 0.f);
+			for (const FMdlToolDef& Tool : Database.Tools)
+			{
+				if (Stage.Number > 1 && Tool.UnlockStage == Stage.Number)
+				{
+					TestTrue(TEXT("선물 문구"), FMdlStrings::Contains(TEXT("gift.") + Tool.Id.ToString()));
+				}
+			}
+		}
+	}
 	TestEqual(TEXT("없는 키는 그대로"), FMdlStrings::Get(TEXT("no.such.key")).ToString(), FString(TEXT("no.such.key")));
 	return true;
 }

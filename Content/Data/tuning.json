@@ -5,5 +5,8 @@
   "holdStiffness": 420.0,
   "holdDamping": 30.0,
   "bounceSpeedUp": 230.0,
-  "bounceSpeedBack": 85.0
+  "bounceSpeedBack": 85.0,
+  "idleSeconds": 30.0,
+  "boostPerMinute": 0.05,
+  "lastPartsGlow": 20
 }

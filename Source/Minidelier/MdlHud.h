@@ -4,6 +4,8 @@
 #include "GameFramework/HUD.h"
 #include "MdlHud.generated.h"
 
+class SMdlGift;
+class SMdlPostcard;
 class SMdlShop;
 class SWidget;
 
@@ -21,10 +23,14 @@ public:
 	/** 마우스로 누른 것과 같은 입력을 보냄. 자동 점검용 */
 	void ClickOpenButton() const;
 	void ClickShopButton(int32 Index) const;
+	/** 열려 있는 엽서나 선물의 버튼 */
+	void ClickContinue() const;
 
 private:
 	TSharedPtr<SWidget> Root;
 	TSharedPtr<SMdlShop> Shop;
+	TSharedPtr<SMdlPostcard> Postcard;
+	TSharedPtr<SMdlGift> Gift;
 	/** 강화 화면을 여는 버튼 */
 	TSharedPtr<SWidget> OpenButton;
 	int32 LastCoins = 0;

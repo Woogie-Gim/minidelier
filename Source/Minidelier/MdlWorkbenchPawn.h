@@ -52,6 +52,8 @@ private:
 	void ZoomOut();
 	void ToggleShop();
 	void ResetGame();
+	void TogglePause();
+	void FlipHeld();
 
 	void Zoom(float Factor);
 	/** 마우스 위치. 자동 진행 중에는 가상 커서 */
@@ -97,6 +99,8 @@ private:
 	float StreakTimer = 0.f;
 	bool bDragging = false;
 	bool bRotating = false;
+	/** 손에 든 부품의 뒷면을 보는 중 */
+	bool bFlipped = false;
 	FVector2D LastCursor = FVector2D::ZeroVector;
 
 	/** 스테이지마다 다른 기본 시점 */

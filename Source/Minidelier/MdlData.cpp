@@ -111,6 +111,14 @@ bool FMdlDatabase::Load(FString& OutError)
 		}
 		Stage.Id = FName(*Id);
 		Stage.Number = Stages.Num() + 1;
+		const TArray<TSharedPtr<FJsonValue>>* Rules = nullptr;
+		if (!Object->TryGetStringField(TEXT("postcardKey"), Stage.PostcardKey) || !Object->TryGetArrayField(TEXT("rules"), Rules) || Rules->IsEmpty())
+		{
+			OutError = FString::Printf(TEXT("stages.json %s의 엽서 또는 규칙 없음"), *Id);
+			return false;
+		}
+		Stage.NewRule = Rules->Last()->AsString();
+		ReadFloat(*Object, TEXT("averageMinutes"), Stage.AverageMinutes);
 		Object->TryGetNumberField(TEXT("pileSeed"), Stage.PileSeed);
 		ReadFloat(*Object, TEXT("viewDistance"), Stage.ViewDistance);
 		const TArray<TSharedPtr<FJsonValue>>* ViewFocus = nullptr;
@@ -143,6 +151,9 @@ bool FMdlDatabase::Load(FString& OutError)
 	ReadFloat(*TuningRoot, TEXT("holdDamping"), Tuning.HoldDamping);
 	ReadFloat(*TuningRoot, TEXT("bounceSpeedUp"), Tuning.BounceSpeedUp);
 	ReadFloat(*TuningRoot, TEXT("bounceSpeedBack"), Tuning.BounceSpeedBack);
+	ReadFloat(*TuningRoot, TEXT("idleSeconds"), Tuning.IdleSeconds);
+	ReadFloat(*TuningRoot, TEXT("boostPerMinute"), Tuning.BoostPerMinute);
+	TuningRoot->TryGetNumberField(TEXT("lastPartsGlow"), Tuning.LastPartsGlow);
 	return LoadTools(*UpgradesRoot, OutError) && LoadHouses(*HousesRoot, OutError);
 }
 
