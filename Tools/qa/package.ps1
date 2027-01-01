@@ -1,5 +1,5 @@
 ﻿# QA용 Shipping 빌드를 만들고 zip으로 묶음. 결과는 git에 넣지 않는 Releases에 둠
-param([string]$Name = 'QA-20261231-2', [switch]$ZipOnly)
+param([string]$Name = 'QA-20261231-3', [switch]$ZipOnly)
 $Root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $Engine = 'D:\Epic Games\UE_5.9'
 $Build = "$Root\Releases\QA\Windows"
