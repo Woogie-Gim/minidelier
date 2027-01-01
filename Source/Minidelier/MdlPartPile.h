@@ -21,6 +21,8 @@ public:
 
 	/** 반직선에 처음 맞는 부품. PreferKind를 주면 그 종류를 조금 너그럽게 판정 */
 	int32 Trace(const FVector& Origin, const FVector& Dir, int32 PreferKind = INDEX_NONE) const;
+	/** 시선 둘레에서 가장 높은 부품의 윗면. 없으면 0 */
+	double GetTopAlong(const FVector& Origin, const FVector& Dir, double Width) const;
 	int32 GetKind(int32 Item) const { return Items[Item].Kind; }
 	FVector GetItemLocation(int32 Item) const { return Items[Item].Location; }
 	/** 가장 위에 놓인 해당 종류 부품 */

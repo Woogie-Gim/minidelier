@@ -8,5 +8,6 @@
   "bounceSpeedBack": 85.0,
   "idleSeconds": 30.0,
   "boostPerMinute": 0.05,
-  "lastPartsGlow": 20
+  "lastPartsGlow": 20,
+  "clearBonusRate": 0.1
 }

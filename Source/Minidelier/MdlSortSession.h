@@ -25,7 +25,9 @@ enum class EMdlClickAction : uint8
 	/** 손에 든 것을 모두 원래 자리로 */
 	Cancel,
 	/** 손에 든 것과 겉모습만 같음. 취소하지 않고 알려 주기만 함 */
-	Lookalike
+	Lookalike,
+	/** 섞어 드는 중이지만 손으로 구별해야 하는 부품. 취소하지 않고 이유를 알림 */
+	CannotMix
 };
 
 /** 종류별로 다른 분류 규칙 */

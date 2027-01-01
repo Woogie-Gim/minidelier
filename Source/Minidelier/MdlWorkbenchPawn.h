@@ -26,9 +26,16 @@ public:
 	void SetAutoPlay(bool bEnable) { bAutoPlay = bEnable; }
 	FString GetAutoReport() const;
 	bool IsFlipped() const { return bFlipped; }
+	/** 뒷면을 봐야 하는 부품을 들었으면 F 표시를 둘 화면 위치 */
+	bool GetFlipSpot(FVector2D& OutScreen) const;
 #if !UE_BUILD_SHIPPING
 	/** 실제 키 입력으로 시야 이동을 점검. 끝나면 true */
 	bool TickViewTest();
+	/** 점검에서 누를 화면 위치. What은 part, drawer, tray, empty */
+	bool FindTestSpot(const FString& What, FName Id, FVector2D& OutScreen) const;
+	/** 실제 마우스가 끼어들지 않게 점검이 정한 자리를 씀 */
+	void SetTestCursor(const FVector2D& Screen) { TestCursor = Screen; }
+	FString DescribeView() const;
 #endif
 
 private:
@@ -75,6 +82,10 @@ private:
 	void UpdateFieldOfView();
 	/** 집이 완성되면 가까이 보여 주고 원래 시점으로 돌아옴 */
 	void UpdateTour(float DeltaSeconds);
+	/** 감상 중의 회전과 확대 */
+	void UpdateViewer(float DeltaSeconds, const FVector2D& Cursor);
+	void ToggleViewBare();
+	void ToggleViewTurning();
 	void EndTour();
 	void UpdateHover();
 	void UpdateDragPick();
@@ -148,6 +159,21 @@ private:
 	float TourBackDistance = 0.f;
 	float TourBackYaw = 0.f;
 	float ShowcaseTime = 0.f;
+
+	bool bViewing = false;
+	bool bViewDragging = false;
+	/** 누른 채 움직인 거리. 짧으면 클릭으로 봄 */
+	double ViewDragged = 0.0;
+	FRotator ViewerAngle = FRotator::ZeroRotator;
+	FRotator ViewerAngleTarget = FRotator::ZeroRotator;
+	/** 집이 화면에 차는 거리에 곱함 */
+	float ViewerZoom = 1.f;
+	float ViewerZoomTarget = 1.f;
+	/** 손에 든 부품의 높이 */
+	double HoldLevel = 14.0;
+#if !UE_BUILD_SHIPPING
+	TOptional<FVector2D> TestCursor;
+#endif
 
 	bool bAutoPlay = false;
 	float AutoTimer = 0.f;

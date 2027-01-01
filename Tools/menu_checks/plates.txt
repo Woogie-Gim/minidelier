@@ -1,0 +1,71 @@
+# 5스테이지 표지판을 실제 클릭과 F로 넣기. 저장이 없는 상태에서 시작
+wait 1
+click new
+wait 1
+click slot1
+wait 2.5
+click back
+cmd Mdl.Stage 5
+wait 2.5
+cmd Mdl.CloseScreen
+cmd Mdl.CloseScreen
+cmd Mdl.CloseScreen
+# 4스테이지를 건너뛰어 받지 못한 트레이
+cmd Mdl.Tool tray 1
+wait 5
+expect screen=None menu=None ask=0 paused=0
+part plate_anchor
+expect hold=plate_anchor
+expect seen=1
+expect hint=표지판은 앞면이
+shot hint_mark
+key F
+wait 0.6
+expect seen=1
+shot hint_mark_back
+drawer plate_anchor
+wait 0.6
+count plate_anchor 1
+part plate_star
+expect hold=plate_star
+expect seen=1
+key F
+wait 0.6
+expect seen=1
+drawer plate_star
+wait 0.6
+count plate_star 1
+# 반대 서랍
+part plate_anchor
+expect hold=plate_anchor
+expect seen=1
+drawer plate_star
+expect hint=뒷면 표식이
+shot hint_mark_wrong
+wait 1
+count plate_star 1
+count plate_anchor 1
+# 트레이는 받지 않고 손에 그대로
+part plate_star
+tray
+expect hint=표지판은 뒷면을
+expect hold=plate_star
+shot hint_tray
+drawer plate_star
+wait 0.6
+count plate_star 2
+# 겉모습만 같은 것과 섞어 들 수 없는 것
+cmd Mdl.Tool palm 1
+part plate_anchor
+part plate_star
+expect hint=앞면만 같은
+expect held=1
+drawer plate_anchor
+wait 0.6
+count plate_anchor 2
+part brick
+part plate_star
+expect hint=표지판은 뒷면을
+expect hold=brick
+drawer brick
+wait 0.6

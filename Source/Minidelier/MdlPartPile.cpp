@@ -149,6 +149,28 @@ int32 AMdlPartPile::Trace(const FVector& Origin, const FVector& Dir, int32 Prefe
 	return BestPreferred != INDEX_NONE && BestPreferredDistance <= BestDistance + 2.0 ? BestPreferred : Best;
 }
 
+double AMdlPartPile::GetTopAlong(const FVector& Origin, const FVector& Dir, double Width) const
+{
+	double Top = 0.0;
+	for (const int32 Index : Order)
+	{
+		const FItem& Item = Items[Index];
+		const FVector Half = Kinds[Item.Kind].Size * 0.5;
+		const double High = Item.Location.Z + Half.Size();
+		if (Item.Delay > 0.f || High <= Top)
+		{
+			continue;
+		}
+		if (FVector::CrossProduct(Item.Location - Origin, Dir).SizeSquared() < FMath::Square(Width + Half.Size()))
+		{
+			// 돌아간 상태에서 위로 튀어나온 길이
+			const FVector Up = Item.Rotation.UnrotateVector(FVector::UpVector).GetAbs();
+			Top = FMath::Max(Top, Item.Location.Z + FVector::DotProduct(Up, Half));
+		}
+	}
+	return Top;
+}
+
 int32 AMdlPartPile::FindTopmost(int32 Kind) const
 {
 	for (int32 Index = Order.Num() - 1; Index >= 0; --Index)

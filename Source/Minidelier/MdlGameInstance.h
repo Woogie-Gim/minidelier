@@ -27,6 +27,8 @@ private:
 	TArray<FString> Script;
 	int32 ScriptLine = 0;
 	float ScriptWait = 3.f;
+	/** mark로 기억한 상태. same, changed에서 비교 */
+	FString ScriptMark;
 	FTSTicker::FDelegateHandle ScriptTicker;
 #endif
 };

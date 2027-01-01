@@ -30,3 +30,21 @@ void UMdlSaveGame::Read(const FMdlDatabase& Database, const FMdlStageDef& Stage,
 		Upgrades.SetLevel(Tool, ToolLevels.FindRef(Tool.Id));
 	}
 }
+
+int32 UMdlSaveGame::CountHouses(const FMdlDatabase& Database) const
+{
+	const int32 Index = Database.Stages.IndexOfByPredicate([this](const FMdlStageDef& Def) { return Def.Id == StageId; });
+	if (Index == INDEX_NONE)
+	{
+		return 0;
+	}
+	const FMdlStageDef& Stage = Database.Stages[Index];
+	for (int32 Kind = 0; Kind < Stage.PartIds.Num(); ++Kind)
+	{
+		if (Deposited.FindRef(Stage.PartIds[Kind]) < Stage.Counts[Kind])
+		{
+			return Index;
+		}
+	}
+	return Index + 1;
+}

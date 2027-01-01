@@ -238,6 +238,7 @@ bool FMdlDatabase::Load(FString& OutError)
 	ReadFloat(*TuningRoot, TEXT("idleSeconds"), Tuning.IdleSeconds);
 	ReadFloat(*TuningRoot, TEXT("boostPerMinute"), Tuning.BoostPerMinute);
 	TuningRoot->TryGetNumberField(TEXT("lastPartsGlow"), Tuning.LastPartsGlow);
+	ReadFloat(*TuningRoot, TEXT("clearBonusRate"), Tuning.ClearBonusRate);
 	return LoadTools(*UpgradesRoot, OutError) && LoadHouses(*HousesRoot, OutError);
 }
 
@@ -436,6 +437,11 @@ float FMdlToolDef::GetValue(int32 Level) const
 const FMdlToolDef* FMdlDatabase::FindTool(FName Id) const
 {
 	return Tools.FindByPredicate([Id](const FMdlToolDef& Tool) { return Tool.Id == Id; });
+}
+
+int32 FMdlDatabase::GetClearBonus(int32 StageIndex) const
+{
+	return Stages.IsValidIndex(StageIndex + 1) && StageIndex >= 0 ? FMath::RoundToInt32(Stages[StageIndex].GetTotal() * Tuning.ClearBonusRate) : 0;
 }
 
 int32 FMdlDatabase::GetBaseHandCapacity() const

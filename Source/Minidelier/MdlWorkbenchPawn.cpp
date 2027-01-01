@@ -27,8 +27,32 @@ namespace
 	constexpr float TourTurn = 14.f;
 	constexpr float ShowcasePitch = -7.f;
 	constexpr float HandFlightTime = 0.16f;
+	constexpr float ViewerYaw = -22.f;
+	constexpr float ViewerPitch = -26.f;
+	/** 더 낮추면 작업대 끝의 어둠이 보임 */
+	constexpr float ViewerLow = -22.f;
+	constexpr float ViewerHigh = -80.f;
+	constexpr float ViewerTurn = 9.f;
+	constexpr float ViewerNear = 0.35f;
+	constexpr float ViewerFar = 1.5f;
+
+	/** 집 전체가 화면에 차는 거리 */
+	double GetFitDistance(const AMdlHouse& House, float Pitch)
+	{
+		const double Down = FMath::DegreesToRadians(-Pitch);
+		const double HalfTall = House.GetRadius() * FMath::Sin(Down) + House.GetHeight() * 0.5 * FMath::Cos(Down);
+		const double HalfAngle = FMath::Tan(FMath::DegreesToRadians(FMdlViewRange::BaseFieldOfView * 0.5));
+		return FMath::Max(HalfTall / (HalfAngle * 9.0 / 16.0), House.GetRadius() / HalfAngle) * 1.12;
+	}
+
+	FVector GetHouseMiddle(const AMdlHouse& House)
+	{
+		return House.GetActorLocation() + FVector(0.0, 0.0, House.GetHeight() * 0.42);
+	}
 	constexpr float MaxYaw = 45.f;
 	constexpr float HoldHeight = 14.f;
+	constexpr float HoldAbove = 3.f;
+	constexpr float HoldClear = 4.f;
 
 #if !UE_BUILD_SHIPPING
 	FAutoConsoleCommandWithWorldAndArgs AutoPlayCommand(
@@ -123,6 +147,8 @@ void AMdlWorkbenchPawn::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AMdlWorkbenchPawn::ZoomOut);
 	Input->BindKey(EKeys::Tab, IE_Pressed, this, &AMdlWorkbenchPawn::ToggleShop);
 	Input->BindKey(EKeys::F, IE_Pressed, this, &AMdlWorkbenchPawn::FlipHeld);
+	Input->BindKey(EKeys::H, IE_Pressed, this, &AMdlWorkbenchPawn::ToggleViewBare);
+	Input->BindKey(EKeys::R, IE_Pressed, this, &AMdlWorkbenchPawn::ToggleViewTurning);
 	Input->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AMdlWorkbenchPawn::ResetView);
 	Input->BindKey(EKeys::Escape, IE_Pressed, this, &AMdlWorkbenchPawn::TogglePause).bExecuteWhenPaused = true;
 #if WITH_EDITOR
@@ -145,6 +171,13 @@ bool AMdlWorkbenchPawn::GetCursorRay(FVector& Origin, FVector& Dir) const
 
 bool AMdlWorkbenchPawn::GetCursor(FVector2D& Screen) const
 {
+#if !UE_BUILD_SHIPPING
+	if (TestCursor.IsSet() && !bAutoPlay)
+	{
+		Screen = TestCursor.GetValue();
+		return true;
+	}
+#endif
 	if (bAutoPlay)
 	{
 		Screen = AutoCursor;
@@ -158,6 +191,14 @@ void AMdlWorkbenchPawn::PressPrimary()
 {
 	FVector Origin;
 	FVector Dir;
+	if (GameMode && GameMode->IsViewing())
+	{
+		bViewDragging = true;
+		ViewDragged = 0.0;
+		// 누르기 전의 움직임은 드래그로 세지 않음
+		GetCursor(LastCursor);
+		return;
+	}
 	if (!GameMode || !GameMode->IsReady())
 	{
 		return;
@@ -202,7 +243,7 @@ void AMdlWorkbenchPawn::PressPrimary()
 		{
 			// 손으로 구별해야 하는 부품은 트레이가 받지 않음
 			++AutoNudges;
-			GameMode->PlaySfx(TEXT("nudge"));
+			GameMode->NotifyTrayRefused(Session.GetHeldKind());
 		}
 		return;
 	}
@@ -225,7 +266,11 @@ void AMdlWorkbenchPawn::PressPrimary()
 	case EMdlClickAction::Lookalike:
 		// 겉모습만 같은 부품. 뒤집어 보라는 뜻으로 알려 주기만 함
 		++AutoNudges;
-		GameMode->PlaySfx(TEXT("nudge"));
+		GameMode->NotifyTwin();
+		break;
+	case EMdlClickAction::CannotMix:
+		++AutoNudges;
+		GameMode->NotifyTrayRefused(Pile->GetKind(Item));
 		break;
 	default:
 		bDragging = true;
@@ -249,6 +294,14 @@ void AMdlWorkbenchPawn::CancelHeld()
 void AMdlWorkbenchPawn::ReleasePrimary()
 {
 	bDragging = false;
+	if (bViewDragging)
+	{
+		bViewDragging = false;
+		if (ViewDragged < 6.0 && GameMode->IsViewBare())
+		{
+			GameMode->SetViewBare(false);
+		}
+	}
 }
 
 void AMdlWorkbenchPawn::PressSecondary()
@@ -326,11 +379,75 @@ void AMdlWorkbenchPawn::FlipHeld()
 		bFlipped = !bFlipped;
 		GameMode->NotifyAction();
 		GameMode->PlaySfx(TEXT("flip"));
+		GameMode->NotifyFlipped(GameMode->GetSession().GetHeldKind());
 	}
+}
+
+bool AMdlWorkbenchPawn::GetFlipSpot(FVector2D& OutScreen) const
+{
+	if (!GameMode || !GameMode->IsReady() || GameMode->IsScreenOpen() || Held.IsEmpty() || GameMode->GetKind(GameMode->GetPile()->GetKind(Held[0].Item)).BackMark.IsNone())
+	{
+		return false;
+	}
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	return PlayerController && PlayerController->ProjectWorldLocationToScreen(Held[0].Location, OutScreen);
+}
+
+void AMdlWorkbenchPawn::ToggleViewBare()
+{
+	if (GameMode && GameMode->IsViewing())
+	{
+		GameMode->SetViewBare(!GameMode->IsViewBare());
+	}
+}
+
+void AMdlWorkbenchPawn::ToggleViewTurning()
+{
+	if (GameMode && GameMode->IsViewing())
+	{
+		GameMode->ToggleViewTurning();
+	}
+}
+
+void AMdlWorkbenchPawn::UpdateViewer(float DeltaSeconds, const FVector2D& Cursor)
+{
+	const bool bNow = GameMode && GameMode->IsViewing();
+	if (bNow && !bViewing)
+	{
+		ViewerAngle = ViewerAngleTarget = FRotator(ViewerPitch, ViewerYaw, 0.f);
+		ViewerZoom = ViewerZoomTarget = 1.f;
+		bViewDragging = false;
+	}
+	bViewing = bNow;
+	if (!bViewing)
+	{
+		return;
+	}
+	if (bViewDragging)
+	{
+		const FVector2D Moved = Cursor - LastCursor;
+		ViewDragged += Moved.Size();
+		ViewerAngleTarget.Yaw += Moved.X * 0.3;
+		ViewerAngleTarget.Pitch = FMath::Clamp(ViewerAngleTarget.Pitch - Moved.Y * 0.2, static_cast<double>(ViewerHigh), static_cast<double>(ViewerLow));
+	}
+	else if (GameMode->IsViewTurning())
+	{
+		ViewerAngleTarget.Yaw += ViewerTurn * DeltaSeconds;
+	}
+	// 각도를 접지 않고 그대로 따라가야 여러 바퀴를 돌려도 거꾸로 돌지 않음
+	const double Alpha = 1.0 - FMath::Exp(-10.0 * DeltaSeconds);
+	ViewerAngle.Yaw = FMath::Lerp(ViewerAngle.Yaw, ViewerAngleTarget.Yaw, Alpha);
+	ViewerAngle.Pitch = FMath::Lerp(ViewerAngle.Pitch, ViewerAngleTarget.Pitch, Alpha);
+	ViewerZoom = FMath::Lerp(ViewerZoom, ViewerZoomTarget, static_cast<float>(Alpha));
 }
 
 void AMdlWorkbenchPawn::Zoom(float Factor)
 {
+	if (bViewing)
+	{
+		ViewerZoomTarget = FMath::Clamp(ViewerZoomTarget * Factor, ViewerNear, ViewerFar);
+		return;
+	}
 	if (!CanMoveView())
 	{
 		return;
@@ -407,6 +524,7 @@ void AMdlWorkbenchPawn::Tick(float DeltaSeconds)
 	}
 	UpdatePan(DeltaSeconds);
 	UpdateTour(DeltaSeconds);
+	UpdateViewer(DeltaSeconds, Cursor);
 	UpdateCamera(DeltaSeconds);
 
 	if (GameMode && GameMode->IsReady())
@@ -417,7 +535,11 @@ void AMdlWorkbenchPawn::Tick(float DeltaSeconds)
 			FVector Dir;
 			if (GetRay(Cursor, Origin, Dir) && Dir.Z < -0.05)
 			{
-				HoldPoint = Origin + Dir * ((HoldHeight - Origin.Z) / Dir.Z);
+				// 높은 더미에 묻히지 않게 커서 둘레의 부품보다 위에 둠
+				const double Top = Held.IsEmpty() ? 0.0 : GameMode->GetPile()->GetTopAlong(Origin, Dir, HoldClear);
+				const double Height = FMath::Max<double>(HoldHeight, Top + HoldAbove);
+				HoldLevel = FMath::Lerp(HoldLevel, Height, 1.0 - FMath::Exp(-14.0 * DeltaSeconds));
+				HoldPoint = Origin + Dir * ((HoldLevel - Origin.Z) / Dir.Z);
 			}
 			UpdateDragPick();
 			UpdateHover();
@@ -468,13 +590,9 @@ void AMdlWorkbenchPawn::UpdateTour(float DeltaSeconds)
 		EndTour();
 		return;
 	}
-	// 집 전체가 화면에 차는 거리
 	const AMdlHouse& House = *GameMode->GetHouse();
-	const double Pitch = FMath::DegreesToRadians(-TourPitch);
-	const double HalfTall = House.GetRadius() * FMath::Sin(Pitch) + House.GetHeight() * 0.5 * FMath::Cos(Pitch);
-	const double HalfAngle = FMath::Tan(FMath::DegreesToRadians(FMdlViewRange::BaseFieldOfView * 0.5));
-	FocusTarget = House.GetActorLocation() + FVector(0.0, 0.0, House.GetHeight() * 0.42);
-	DistanceTarget = static_cast<float>(FMath::Max(HalfTall / (HalfAngle * 9.0 / 16.0), House.GetRadius() / HalfAngle) * 1.12);
+	FocusTarget = GetHouseMiddle(House);
+	DistanceTarget = static_cast<float>(GetFitDistance(House, TourPitch));
 	ViewPitchTarget = TourPitch;
 	ViewYawTarget = FMath::Lerp(-TourTurn, TourTurn, TourTime / TourSeconds);
 }
@@ -524,6 +642,12 @@ void AMdlWorkbenchPawn::UpdateCamera(float DeltaSeconds)
 		return;
 	}
 #endif
+	if (bViewing)
+	{
+		const AMdlHouse& House = *GameMode->GetViewedHouse();
+		Camera->SetWorldLocationAndRotation(GetHouseMiddle(House) - ViewerAngle.Vector() * GetFitDistance(House, ViewerPitch) * ViewerZoom, ViewerAngle);
+		return;
+	}
 	if (GameMode && (GameMode->GetScreen() == EMdlScreen::Showcase || GameMode->GetScreen() == EMdlScreen::Ending))
 	{
 		// 진열장은 천천히 다가가며 봄
@@ -632,6 +756,7 @@ bool AMdlWorkbenchPawn::PickItem(int32 Item)
 			++AutoPulled;
 		}
 	}
+	GameMode->NotifyPicked(Kind);
 	// 많이 들어도 소리가 지나치게 높아지지 않게 제한
 	GameMode->PlaySfx(TEXT("pick"), 0.94f + 0.06f * FMath::Min(Held.Num(), 8));
 	return true;
@@ -696,6 +821,7 @@ void AMdlWorkbenchPawn::DepositOne()
 	{
 		GameMode->GetCabinet()->Reject(DepositDrawer);
 		GameMode->PlaySfx(TEXT("wrong"), FMath::FRandRange(0.95f, 1.05f));
+		GameMode->NotifyWrong(Kind, DepositDrawer);
 		Bounce(Part, DepositDrawer);
 	}
 	else
@@ -985,6 +1111,79 @@ void AMdlWorkbenchPawn::ReleaseMesh(int32 Index)
 }
 
 #if !UE_BUILD_SHIPPING
+FString AMdlWorkbenchPawn::DescribeView() const
+{
+	// 손에 든 첫 부품의 가운데와 네 모서리가 더미에 가리지 않는지
+	bool bSeen = !Held.IsEmpty() && GameMode && GameMode->IsReady();
+	if (bSeen)
+	{
+		const FVector Eye = Camera->GetComponentLocation();
+		const FVector Half = GameMode->GetKind(GameMode->GetPile()->GetKind(Held[0].Item)).Size * 0.5;
+		for (int32 Corner = 0; Corner < 5; ++Corner)
+		{
+			const FVector Local = Corner == 4 ? FVector::ZeroVector : FVector(Corner & 1 ? Half.X : -Half.X, Corner & 2 ? Half.Y : -Half.Y, 0.0);
+			const FVector Spot = Held[0].Location + Held[0].Rotation.RotateVector(Local);
+			const FVector Dir = (Spot - Eye).GetSafeNormal();
+			const int32 Front = GameMode->GetPile()->Trace(Eye, Dir);
+			bSeen &= Front == INDEX_NONE || FVector::DotProduct(GameMode->GetPile()->GetItemLocation(Front) - Eye, Dir) > FVector::Dist(Eye, Spot);
+		}
+	}
+	return FString::Printf(TEXT(" seen=%d yaw=%.1f pitch=%.1f zoom=%.2f"), bSeen, ViewerAngle.Yaw, ViewerAngle.Pitch, ViewerZoom);
+}
+
+bool AMdlWorkbenchPawn::FindTestSpot(const FString& What, FName Id, FVector2D& OutScreen) const
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController || !GameMode || !GameMode->IsReady())
+	{
+		return false;
+	}
+	const AMdlPartPile* Pile = GameMode->GetPile();
+	const AMdlDrawerCabinet* Cabinet = GameMode->GetCabinet();
+	const FVector Eye = Camera->GetComponentLocation();
+	const auto GetDir = [&Eye](const FVector& Spot) { return (Spot - Eye).GetSafeNormal(); };
+	if (What == TEXT("tray"))
+	{
+		return PlayerController->ProjectWorldLocationToScreen(GameMode->GetTrayLocation() + FVector(0.0, 0.0, 1.5), OutScreen);
+	}
+	if (What == TEXT("empty"))
+	{
+		return PlayerController->ProjectWorldLocationToScreen(FVector(Pile->GetCenter() - FVector2D(Pile->GetHalf().X + 10.0, 0.0), 0.0), OutScreen);
+	}
+	const int32 Kind = GameMode->GetStage().PartIds.Find(Id);
+	if (Kind == INDEX_NONE)
+	{
+		return false;
+	}
+	if (What == TEXT("drawer"))
+	{
+		const FVector Spot = Cabinet->GetMouth(Kind) - FVector(0.0, 0.0, 6.0);
+		return Cabinet->Trace(Eye, GetDir(Spot)) == Kind && PlayerController->ProjectWorldLocationToScreen(Spot, OutScreen);
+	}
+	// 다른 부품이나 서랍에 가리지 않은 것을 고름
+	const int32 HeldKind = GameMode->GetSession().GetHeldKind();
+	for (const int32 Item : Pile->FindNear(Kind, Pile->GetCenter(), 1000.0))
+	{
+		for (int32 Corner = 0; Corner < 9; ++Corner)
+		{
+			const FVector Spot = Pile->GetItemLocation(Item) + FVector((Corner / 3 + 1) % 3 - 1, (Corner % 3 + 1) % 3 - 1, 0.0) * 1.2;
+			if (!PlayerController->ProjectWorldLocationToScreen(Spot, OutScreen))
+			{
+				continue;
+			}
+			// 커서는 정수 좌표라 가장자리에서는 옆 부품이 눌릴 수 있음
+			OutScreen = FVector2D(FMath::FloorToDouble(OutScreen.X), FMath::FloorToDouble(OutScreen.Y));
+			FVector Origin;
+			FVector Dir;
+			if (GetRay(OutScreen, Origin, Dir) && Pile->Trace(Origin, Dir, HeldKind) == Item && Cabinet->Trace(Origin, Dir) == INDEX_NONE)
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 int32 AMdlWorkbenchPawn::CountHiddenLabels(bool bSides) const
 {
 	const APlayerController* PlayerController = Cast<APlayerController>(GetController());

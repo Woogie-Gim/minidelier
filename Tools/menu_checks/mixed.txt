@@ -1,0 +1,84 @@
+# 7스테이지 유리와 표지판과 짝를 실제 클릭으로 넣기. 저장이 없는 상태에서 시작
+wait 1
+click new
+wait 1
+click slot1
+wait 2.5
+click back
+cmd Mdl.Stage 7
+wait 2.5
+cmd Mdl.CloseScreen
+cmd Mdl.CloseScreen
+cmd Mdl.CloseScreen
+# 4스테이지를 건너뛰어 받지 못한 트레이
+cmd Mdl.Tool tray 1
+wait 5
+expect screen=None menu=None ask=0 paused=0
+part glass_crack
+expect hold=glass_crack
+expect seen=1
+expect hint=유리에 금이 있는지 보세요
+shot mixed_crack
+drawer glass_crack
+wait 1
+count glass_crack 1
+part glass_pane
+expect hold=glass_pane
+expect seen=1
+drawer glass_pane
+wait 1
+count glass_pane 1
+part glass_crack
+expect hold=glass_crack
+expect seen=1
+drawer glass_pane
+expect hint=유리에 금이 있는지 다시
+wait 1
+count glass_pane 1
+count glass_crack 1
+part glass_pane
+tray
+expect hint=유리는 금이
+expect hold=glass_pane
+shot mixed_tray
+drawer glass_pane
+wait 1
+count glass_pane 2
+part plate_anchor
+expect hold=plate_anchor
+expect seen=1
+key F
+drawer plate_anchor
+wait 1
+count plate_anchor 1
+part plate_star
+expect hold=plate_star
+expect seen=1
+key F
+drawer plate_star
+wait 1
+count plate_star 1
+part tile_f
+expect hold=tile_f
+expect seen=1
+drawer tile_f
+wait 1
+count tile_f 1
+part tile_m
+expect hold=tile_m
+expect seen=1
+drawer tile_m
+wait 1
+count tile_m 1
+part door_l
+expect hold=door_l
+expect seen=1
+drawer door_l
+wait 1
+count door_l 1
+part door_r
+expect hold=door_r
+expect seen=1
+drawer door_r
+wait 1
+count door_r 1

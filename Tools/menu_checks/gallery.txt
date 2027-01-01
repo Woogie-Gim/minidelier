@@ -1,0 +1,104 @@
+# 메인 화면의 감상. 저장이 없는 상태에서 시작
+wait 1
+expect houses=0
+click gallery
+wait 1
+shot gallery_empty
+click house1
+expect menu=Gallery
+key Escape
+expect screen=Title menu=None
+click new
+wait 1
+click slot1
+wait 2.5
+click back
+cmd Mdl.Stage 7
+wait 3
+key Escape
+wait 1
+click title
+wait 3
+shot title
+expect houses=6
+click gallery
+wait 1
+shot gallery
+click house7
+expect menu=Gallery
+click house1
+wait 2
+expect menu=Viewer
+shot view_title_well
+# 드래그와 휠
+mark
+press 0.4 0.4
+move 0.55 0.45
+release 0.55 0.45
+wait 0.5
+changed yaw
+changed pitch
+wheel 3
+wait 0.5
+changed zoom
+# 자동 회전
+click turn
+wait 0.5
+expect turn=0
+mark
+wait 1
+same yaw
+key R
+wait 1
+expect turn=1
+changed yaw
+# 화면 글자 숨기기. 클릭이나 H로 다시 보임
+click bare
+expect bare=1
+wait 0.5
+shot view_title_bare
+press 0.5 0.4
+release 0.5 0.4
+expect bare=0
+key H
+expect bare=1
+key H
+expect bare=0
+key Escape
+expect menu=Gallery
+click house3
+wait 2
+expect menu=Viewer
+shot view_bakery
+key Escape
+expect menu=Gallery
+click house4
+wait 2
+expect menu=Viewer
+shot view_hanok
+key Escape
+expect menu=Gallery
+click house5
+wait 2
+expect menu=Viewer
+shot view_lighthouse
+key Escape
+expect menu=Gallery
+click house6
+wait 2
+expect menu=Viewer
+shot view_greenhouse
+# 가장 낮은 각도와 가장 높은 각도
+press 0.5 0.7
+move 0.5 0.1
+release 0.5 0.1
+wait 0.5
+shot view_low
+press 0.5 0.05
+move 0.5 0.7
+release 0.5 0.7
+wait 0.5
+shot view_high
+key Escape
+key Escape
+expect screen=Title menu=None

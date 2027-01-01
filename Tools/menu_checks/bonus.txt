@@ -1,0 +1,116 @@
+# 1스테이지 완성 보너스와 진열장의 감상. 저장이 없는 상태에서 -MdlLeft=1과 함께 시작
+wait 1
+click new
+wait 1
+click slot1
+wait 2.5
+click back
+cmd Mdl.CloseScreen
+wait 4
+expect coins=0 bonus=0
+part brick
+drawer brick
+part cube
+drawer cube
+part disc
+drawer disc
+part plank
+drawer plank
+part stick
+drawer stick
+part cone
+drawer cone
+part barrel
+drawer barrel
+part ball
+drawer ball
+wait 1
+expect coins=20 bonus=12
+wait 14
+expect screen=None
+shot bonus
+# 다시 불러와도 한 번만
+key Escape
+wait 1
+click title
+wait 3
+expect houses=1
+click continue
+wait 1
+click slot1
+wait 4
+expect coins=20 bonus=12
+key Escape
+wait 1
+click title
+wait 3
+click continue
+wait 1
+click slot1
+wait 4
+expect coins=20 bonus=12
+shot bonus_reload
+press 0.5 0.5
+release 0.5 0.5
+wait 2
+expect screen=Showcase menu=None
+shot showcase_button
+mark
+click gallery
+wait 1
+expect menu=Gallery
+same play
+click house2
+expect menu=Gallery
+click house1
+wait 2
+expect menu=Viewer
+shot view_well
+# 드래그와 휠
+mark
+press 0.4 0.4
+move 0.55 0.45
+release 0.55 0.45
+wait 0.5
+changed yaw
+changed pitch
+wheel 3
+wait 0.5
+changed zoom
+# 자동 회전
+click turn
+wait 0.5
+expect turn=0
+mark
+wait 1
+same yaw
+key R
+wait 1
+expect turn=1
+changed yaw
+# 화면 글자 숨기기. 클릭이나 H로 다시 보임
+click bare
+expect bare=1
+wait 0.5
+shot view_bare
+press 0.5 0.4
+release 0.5 0.4
+expect bare=0
+key H
+expect bare=1
+key H
+expect bare=0
+key Tab
+key F
+key SpaceBar
+expect screen=Showcase menu=Viewer
+key Escape
+expect screen=Showcase menu=Gallery
+key Escape
+expect screen=Showcase menu=None
+same play
+press 0.5 0.5
+release 0.5 0.5
+wait 4
+expect stage=2
+expect coins=20 bonus=0

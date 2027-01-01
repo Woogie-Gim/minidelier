@@ -89,6 +89,18 @@ tool.autosorter,자동 분류기
 hud.remaining,남은 부품 {0}
 hud.coins,코인 {0}
 hud.complete,{0} 완성!
+hud.bonus,완성 보너스 코인 +{0}
+hud.flip,뒤집기
+hint.mark,표지판은 앞면이 모두 같아요. F 키로 뒤집어 닻인지 별인지 보고 넣어요
+hint.mark_wrong,뒷면 표식이 달라요. F 키로 뒤집어 확인해요
+hint.mark_twin,앞면만 같은 표지판일 수 있어요. 지금 든 것부터 뒤집어 보고 넣어요
+hint.pair,짝이 있는 부품이에요. 고리로 이은 두 서랍에 나눠 넣어요
+hint.pair_wrong,이 부품은 바로 옆 짝 서랍에 넣어요
+hint.pair_full,이 서랍은 다 찼어요. 옆의 짝 서랍({0})도 차면 함께 닫혀요
+hint.crack,유리에 금이 있는지 보세요. 금 간 유리와 멀쩡한 유리는 서랍이 달라요
+hint.crack_wrong,유리에 금이 있는지 다시 보세요. 금 간 유리는 서랍이 따로 있어요
+hint.tray_mark,표지판은 뒷면을 봐야 해서 분류 트레이가 받지 못해요. F 키로 뒤집어 보고 직접 넣어요
+hint.tray_crack,유리는 금이 갔는지 봐야 해서 분류 트레이가 받지 못해요. 서랍에 직접 넣어요
 hud.next,클릭하면 진열장으로 가요
 hud.last,클릭하면 진열장으로 가요
 hud.shop,강화 (Tab)
@@ -146,11 +158,23 @@ title.name,Minidelier
 title.sub,작은 부품을 정리해 집을 지어요
 title.new,새 게임
 title.continue,이어하기
+title.gallery,집 감상
 title.settings,설정
 title.help,게임 방법
 title.quit,종료
 menu.back,뒤로
 menu.cancel,취소
+gallery.open,집 감상
+gallery.title,감상할 집을 고르세요
+gallery.name,{0}. {1}
+gallery.locked,{0}. 잠김
+gallery.locked_note,아직 완성하지 않았어요
+gallery.note,완성한 집만 볼 수 있어요
+gallery.guide,드래그로 돌리기   휠로 확대   Esc로 돌아가기
+gallery.turn_on,자동 회전 켜짐 (R)
+gallery.turn_off,자동 회전 꺼짐 (R)
+gallery.bare,화면 글자 숨기기 (H)
+gallery.bare_note,숨긴 뒤에는 H 키를 누르거나 화면을 클릭하면 다시 보여요
 slots.new,새 게임을 시작할 칸을 고르세요
 slots.load,이어할 칸을 고르세요
 slots.save,저장할 칸을 고르세요
@@ -192,7 +216,7 @@ settings.fps_none,제한 없음
 settings.apply,화면 설정 적용
 settings.editor,화면 설정은 에디터 밖에서 바꿀 수 있어요
 help.title,게임 방법
-help.about,작업대에 쏟아진 부품을 같은 종류끼리 서랍에 넣어요.\n\n한 종류를 모두 넣으면 서랍이 닫히고 그 부품들이 날아가 집이 지어져요.\n\n부품 1개를 맞게 넣을 때마다 코인 1개를 받아요. 코인으로 도구를 강화하면 더 빨리 정리할 수 있어요.\n\n틀린 서랍에 넣으면 부품이 튕겨 나올 뿐이에요. 감점도 제한 시간도 없으니 천천히 즐기세요.
+help.about,작업대에 쏟아진 부품을 같은 종류끼리 서랍에 넣어요.\n\n한 종류를 모두 넣으면 서랍이 닫히고 그 부품들이 날아가 집이 지어져요.\n\n부품 1개를 맞게 넣을 때마다 코인 1개를 받아요. 집을 완성하면 보너스 코인도 받아요. 코인으로 도구를 강화하면 더 빨리 정리할 수 있어요.\n\n틀린 서랍에 넣으면 부품이 튕겨 나올 뿐이에요. 감점도 제한 시간도 없으니 천천히 즐기세요.\n\n완성한 집은 진열장과 메인 화면의 집 감상에서 돌려 볼 수 있어요.
 help.key.click,왼쪽 클릭
 help.do.click,부품 집기 / 서랍에 넣기
 help.key.cancel,든 채 빈 곳 클릭
@@ -202,7 +226,7 @@ help.do.drag,같은 종류 이어서 집기 (여러 개 들 수 있을 때)
 help.key.right,오른쪽 클릭
 help.do.right,손에 든 부품 내려놓기
 help.key.flip,F
-help.do.flip,든 부품 뒤집어 보기
+help.do.flip,든 부품 뒤집어 보기. 표지판은 뒷면 표식을 확인
 help.key.move,W A S D
 help.do.move,시야 이동
 help.key.zoom,휠

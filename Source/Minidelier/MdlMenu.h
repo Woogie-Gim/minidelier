@@ -25,6 +25,9 @@ private:
 	TSharedRef<SWidget> MakeSettings();
 	TSharedRef<SWidget> MakeHelp();
 	TSharedRef<SWidget> MakeAsk();
+	/** 감상할 집 고르기 */
+	TSharedRef<SWidget> MakeGallery();
+	TSharedRef<SWidget> MakeViewer();
 	/** 누르면 Mode의 함수를 부르는 버튼 */
 	TSharedRef<SWidget> MakeButton(FName Id, const FText& Text, TFunction<void(AMdlGameMode&)> OnClick, float Width = 380.f, TAttribute<bool> bEnabled = true) const;
 

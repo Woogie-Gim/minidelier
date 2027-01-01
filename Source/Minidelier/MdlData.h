@@ -130,6 +130,8 @@ struct FMdlTuning
 	float BoostPerMinute = 0.05f;
 	/** 남은 부품이 이 수 이하면 빛남 */
 	int32 LastPartsGlow = 20;
+	/** 집을 완성하면 부품 수에 곱해 주는 코인 */
+	float ClearBonusRate = 0.f;
 };
 
 /** Content/Data의 JSON 묶음 */
@@ -148,6 +150,8 @@ struct MINIDELIER_API FMdlDatabase
 	/** 스테이지에 나오는 부품 */
 	TArray<FMdlPartDef> GetStageParts(const FMdlStageDef& Stage) const;
 	const FMdlToolDef* FindTool(FName Id) const;
+	/** 스테이지를 완성하면 받는 코인. 쓸 곳이 없는 마지막 스테이지는 0 */
+	int32 GetClearBonus(int32 StageIndex) const;
 	/** 강화 전 한 번에 드는 개수 */
 	int32 GetBaseHandCapacity() const;
 	/** 강화 전 서랍에 넣는 간격(초) */

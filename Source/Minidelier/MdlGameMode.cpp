@@ -15,6 +15,7 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "MdlDrawerCabinet.h"
 #include "MdlGameInstance.h"
+#include "MdlHints.h"
 #include "MdlHouse.h"
 #include "MdlHud.h"
 #include "MdlMusic.h"
@@ -43,6 +44,7 @@ namespace
 	constexpr float LightNotes[] = { 0.f, 2.f, 4.f, 7.f, 9.f, 12.f, 14.f };
 	constexpr float SorterFlight = 0.8f;
 	const FVector ShowcaseLocation(4000.0, 0.0, 0.0);
+	const FVector ViewerLocation(8000.0, 0.0, 0.0);
 	/** 저장 칸이 생기기 전의 파일 이름 */
 	const TCHAR* const OldSaveName = TEXT("Minidelier");
 	/** 서랍이 닫히지 않아도 저장하는 간격(초) */
@@ -244,6 +246,8 @@ void AMdlGameMode::StartPlay()
 		Save->Read(Database, Stage, Session, Upgrades);
 		UE_LOG(LogMdl, Display, TEXT("이어 하기: 스테이지 %d, 남은 %d, 코인 %d"), Stage.Number, Session.GetRemaining(), Session.GetCoins());
 	}
+	bBonusPaid = Save && Save->bBonusPaid;
+	SeenHints = Save ? Save->SeenHints : TArray<FName>();
 	SavedRemaining = Session.GetRemaining();
 	TotalSeconds = Save ? Save->TotalSeconds : 0.f;
 	Picture = Save ? Save->Picture : TArray<uint8>();
@@ -341,6 +345,11 @@ void AMdlGameMode::StartPlay()
 	House->OnStepFinished.AddUObject(this, &AMdlGameMode::HandleStepFinished);
 	Pace.Init(Save ? Save->ActiveSeconds : 0.f, Stage.AverageMinutes, Database.Tuning.IdleSeconds, Database.Tuning.BoostPerMinute);
 	bReady = true;
+	if (Save && PayClearBonus())
+	{
+		// 보너스가 없던 때에 완성해 둔 저장
+		SaveProgress();
+	}
 
 	// 엽서를 도입하기 전 저장은 진행한 흔적이 있으면 본 것으로 처리
 	bIntroSeen = BenchParts > 0 || bTitleShot || (Save && (Save->bIntroSeen || Session.GetRemaining() < Session.GetTotal()));
@@ -446,6 +455,7 @@ void AMdlGameMode::RefreshSlots()
 		{
 			Info.Remaining -= FMath::Clamp(Save->Deposited.FindRef(Stage.PartIds[Kind]), 0, Stage.Counts[Kind]);
 		}
+		Info.Houses = Save->CountHouses(Database);
 		Info.Seconds = Save->TotalSeconds;
 		Info.SavedAt = Save->SavedAt;
 		if (!Save->Picture.IsEmpty() && FApp::CanEverRender())
@@ -505,6 +515,10 @@ void AMdlGameMode::BackMenu()
 		FMdlSettings::SetHelpSeen(true);
 		FMdlSettings::Save();
 	}
+	if (IsViewing())
+	{
+		CloseViewer();
+	}
 	Notice = FText::GetEmpty();
 	Menus.Pop();
 	++MenuVersion;
@@ -515,8 +529,131 @@ void AMdlGameMode::UpdatePaused()
 {
 	if (!IsTitle())
 	{
-		UGameplayStatics::SetGamePaused(this, !Menus.IsEmpty());
+		// 감상은 완성한 뒤에만 열려 멈출 작업이 없음
+		UGameplayStatics::SetGamePaused(this, !Menus.IsEmpty() && GetMenu() != EMdlMenu::Gallery && !IsViewing());
 	}
+}
+
+const FText& AMdlGameMode::GetHint() const
+{
+	return HintTime > 0.f && !IsScreenOpen() ? Hint : FText::GetEmpty();
+}
+
+void AMdlGameMode::ShowHint(const FString& Key, float Seconds)
+{
+	if (!Key.IsEmpty())
+	{
+		Hint = FMdlStrings::Get(Key);
+		HintTime = Seconds;
+	}
+}
+
+void AMdlGameMode::NotifyPicked(int32 Kind)
+{
+	const FString Key = FMdlHints::ForPick(Kinds[Kind]);
+	if (Key.IsEmpty() || SeenHints.Contains(FName(*Key)))
+	{
+		return;
+	}
+	ShowHint(Key, 12.f);
+	// 표지판은 한 번 뒤집어 볼 때까지 집을 때마다 알림
+	if (Kinds[Kind].BackMark.IsNone())
+	{
+		SeenHints.Add(FName(*Key));
+	}
+}
+
+void AMdlGameMode::NotifyFlipped(int32 Kind)
+{
+	if (Kinds.IsValidIndex(Kind) && !Kinds[Kind].BackMark.IsNone())
+	{
+		SeenHints.AddUnique(FName(*FMdlHints::ForPick(Kinds[Kind])));
+		HintTime = FMath::Min(HintTime, 2.f);
+	}
+}
+
+void AMdlGameMode::NotifyWrong(int32 Kind, int32 Drawer)
+{
+	ShowHint(FMdlHints::ForWrong(Kinds[Kind], Kinds[Drawer]));
+}
+
+void AMdlGameMode::NotifyTrayRefused(int32 Kind)
+{
+	PlaySfx(TEXT("nudge"));
+	if (Kinds.IsValidIndex(Kind))
+	{
+		ShowHint(FMdlHints::ForTray(Kinds[Kind]));
+	}
+}
+
+void AMdlGameMode::NotifyTwin()
+{
+	PlaySfx(TEXT("nudge"));
+	ShowHint(TEXT("hint.mark_twin"));
+}
+
+bool AMdlGameMode::PayClearBonus()
+{
+	const int32 Bonus = Database.GetClearBonus(StageIndex);
+	if (bBonusPaid || Bonus <= 0 || !Session.IsStageComplete())
+	{
+		return false;
+	}
+	bBonusPaid = true;
+	Session.SetCoins(Session.GetCoins() + Bonus);
+	UE_LOG(LogMdl, Display, TEXT("완성 보너스 %d코인"), Bonus);
+	return true;
+}
+
+int32 AMdlGameMode::GetNumHouses() const
+{
+	if (!IsTitle())
+	{
+		return StageIndex + (Session.IsStageComplete() ? 1 : 0);
+	}
+	int32 Most = 0;
+	for (const FMdlSlotInfo& Info : SlotInfos)
+	{
+		Most = FMath::Max(Most, Info.Houses);
+	}
+	return Most;
+}
+
+FText AMdlGameMode::GetViewedName() const
+{
+	const FMdlStageDef& Stage = Database.Stages[ViewedIndex];
+	return FText::Format(FMdlStrings::Get(TEXT("gallery.name")), Stage.Number, FMdlStrings::Get(Stage.NameKey));
+}
+
+void AMdlGameMode::OpenViewer(int32 Index)
+{
+	if (GetMenu() != EMdlMenu::Gallery || Index < 0 || Index >= GetNumHouses())
+	{
+		return;
+	}
+	ViewedIndex = Index;
+	bViewBare = false;
+	ViewedHouse = AMdlHouse::SpawnDone(*GetWorld(), Database, Database.Stages[Index], ViewerLocation);
+	ViewedHouse->SetLight(1.f);
+	ViewedRoom = GetWorld()->SpawnActor<AMdlWorkbenchSet>(ViewerLocation, FRotator::ZeroRotator);
+	// 하늘빛은 세계에 하나만. 게임 중에는 작업대의 것이 비춤
+	ViewedRoom->Setup(110.0, IsTitle(), Database.Look);
+	ViewedRoom->SetEvening(0.5f);
+	OpenMenu(EMdlMenu::Viewer);
+}
+
+void AMdlGameMode::CloseViewer()
+{
+	ViewedHouse->Destroy();
+	ViewedRoom->Destroy();
+	ViewedHouse = nullptr;
+	ViewedRoom = nullptr;
+}
+
+void AMdlGameMode::SetViewBare(bool bBare)
+{
+	bViewBare = bBare;
+	++MenuVersion;
 }
 
 void AMdlGameMode::OpenAsk(const FText& Text, const FText& Yes, TFunction<void()> OnYes)
@@ -887,6 +1024,13 @@ void AMdlGameMode::StorePart(int32 Kind, const FTransform& From, EMdlDepositResu
 		{
 			Cabinet->Close(Session.GetPartner(Kind));
 		}
+		PayClearBonus();
+	}
+	else if (Session.IsFull(Kind))
+	{
+		// 다 찼는데 닫히지 않는 까닭을 알림
+		ShowHint(TEXT("hint.pair_full"), 7.f);
+		Hint = FText::Format(Hint, FMdlStrings::Get(TEXT("part.") + Kinds[Session.GetPartner(Kind)].Id.ToString()));
 	}
 }
 
@@ -967,6 +1111,8 @@ bool AMdlGameMode::SaveTo(const FString& Name, int32 NextStage)
 	UMdlSaveGame* Save = NewObject<UMdlSaveGame>();
 	Save->Write(GetStage(), Session, Upgrades);
 	Save->bIntroSeen = bIntroSeen;
+	Save->bBonusPaid = bBonusPaid;
+	Save->SeenHints = SeenHints;
 	Save->ActiveSeconds = Pace.GetActiveSeconds();
 	Save->TotalSeconds = TotalSeconds;
 	Save->SavedAt = FDateTime::Now();
@@ -976,6 +1122,7 @@ bool AMdlGameMode::SaveTo(const FString& Name, int32 NextStage)
 		Save->StageId = Database.Stages[NextStage].Id;
 		Save->Deposited.Reset();
 		Save->bIntroSeen = false;
+		Save->bBonusPaid = false;
 		Save->ActiveSeconds = 0.f;
 		Save->Picture.Reset();
 	}
@@ -1021,6 +1168,7 @@ void AMdlGameMode::Tick(float DeltaSeconds)
 	if (bReady && !IsScreenOpen())
 	{
 		TotalSeconds += DeltaSeconds;
+		HintTime = FMath::Max(0.f, HintTime - DeltaSeconds);
 		AutosaveTime += DeltaSeconds;
 		if (AutosaveTime > AutosaveSeconds && SavedRemaining != Session.GetRemaining())
 		{
@@ -1069,11 +1217,19 @@ void AMdlGameMode::Tick(float DeltaSeconds)
 FString AMdlGameMode::DescribeState() const
 {
 	static const TCHAR* const ScreenNames[] = { TEXT("None"), TEXT("Title"), TEXT("Postcard"), TEXT("Gift"), TEXT("Shop"), TEXT("Showcase"), TEXT("Ending") };
-	static const TCHAR* const MenuNames[] = { TEXT("None"), TEXT("Pause"), TEXT("SlotsNew"), TEXT("SlotsLoad"), TEXT("SlotsSave"), TEXT("Settings"), TEXT("Help") };
+	static const TCHAR* const MenuNames[] = { TEXT("None"), TEXT("Pause"), TEXT("SlotsNew"), TEXT("SlotsLoad"), TEXT("SlotsSave"), TEXT("Settings"), TEXT("Help"), TEXT("Gallery"), TEXT("Viewer") };
 	FString Text = FString::Printf(TEXT("screen=%s menu=%s ask=%d paused=%d slot=%d"), ScreenNames[static_cast<int32>(Screen)], MenuNames[static_cast<int32>(GetMenu())], Ask.IsSet(), UGameplayStatics::IsGamePaused(this), GetActiveSlot() + 1);
 	if (bReady)
 	{
 		Text += FString::Printf(TEXT(" stage=%d left=%d held=%d play=%.1f notice=%s"), GetStage().Number, Session.GetRemaining(), Session.GetHeldCount(), TotalSeconds, *Notice.ToString());
+		Text += FString::Printf(TEXT(" coins=%d bonus=%d hold=%s levels=%s hint=%s"), Session.GetCoins(), GetPaidBonus(), Session.GetHeldKind() != INDEX_NONE ? *Kinds[Session.GetHeldKind()].Id.ToString() : TEXT("none"),
+			*FString::JoinBy(Database.Tools, TEXT("/"), [this](const FMdlToolDef& Tool) { return FString::FromInt(Upgrades.GetLevel(Tool.Id)); }), *GetHint().ToString());
+	}
+	Text += FString::Printf(TEXT(" houses=%d turn=%d bare=%d"), GetNumHouses(), bViewTurning, bViewBare);
+	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	if (const AMdlWorkbenchPawn* Pawn = Controller ? Cast<AMdlWorkbenchPawn>(Controller->GetPawn()) : nullptr)
+	{
+		Text += Pawn->DescribeView();
 	}
 	for (int32 Slot = 0; Slot < FMdlSaveStore::NumSlots; ++Slot)
 	{

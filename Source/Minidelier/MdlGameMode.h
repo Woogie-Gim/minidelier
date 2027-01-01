@@ -46,7 +46,11 @@ enum class EMdlMenu : uint8
 	SlotsLoad,
 	SlotsSave,
 	Settings,
-	Help
+	Help,
+	/** 감상할 집 고르기. 게임을 멈추지 않아 폭포가 계속 흐름 */
+	Gallery,
+	/** 집 하나를 돌려 보는 중 */
+	Viewer
 };
 
 /** 되돌릴 수 없는 일을 하기 전에 묻는 창 */
@@ -66,6 +70,8 @@ struct FMdlSlotInfo
 	FText StageName;
 	int32 Remaining = 0;
 	int32 Total = 0;
+	/** 완성한 집의 수 */
+	int32 Houses = 0;
 	float Seconds = 0.f;
 	FDateTime SavedAt;
 
@@ -88,6 +94,7 @@ public:
 	bool IsReady() const { return bReady; }
 	bool IsFinished() const { return bFinished; }
 	FMdlSortSession& GetSession() { return Session; }
+	const FMdlSortSession& GetSession() const { return Session; }
 	const FMdlTuning& GetTuning() const { return Database.Tuning; }
 	const FMdlLook& GetLook() const { return Database.Look; }
 	float GetDepositInterval() const { return GetToolValue(TEXT("tweezers")) / Pace.GetBoost(); }
@@ -132,6 +139,34 @@ public:
 	/** Esc. 맨 위에 열린 것부터 닫고, 열린 것이 없으면 일시정지 */
 	void TogglePause();
 	EMdlScreen GetScreen() const { return Screen; }
+
+	/** 잠깐 띄우는 안내. 없거나 다른 화면이 덮으면 빈 글 */
+	const FText& GetHint() const;
+	void NotifyPicked(int32 Kind);
+	void NotifyFlipped(int32 Kind);
+	void NotifyWrong(int32 Kind, int32 Drawer);
+	/** 분류 트레이에 올리거나 섞어 들 수 없는 부품 */
+	void NotifyTrayRefused(int32 Kind);
+	void NotifyTwin();
+	/** 이 스테이지에서 받은 완성 보너스. 받기 전이면 0 */
+	int32 GetPaidBonus() const { return bBonusPaid ? Database.GetClearBonus(StageIndex) : 0; }
+
+	/** 감상. 메인 화면에서는 모든 저장 칸, 진열장에서는 지금 저장의 집 */
+	const TArray<FMdlStageDef>& GetStages() const { return Database.Stages; }
+	int32 GetNumHouses() const;
+	void OpenViewer(int32 Index);
+	bool IsViewing() const { return GetMenu() == EMdlMenu::Viewer; }
+	const AMdlHouse* GetViewedHouse() const { return ViewedHouse; }
+	FText GetViewedName() const;
+	bool IsViewTurning() const { return bViewTurning; }
+	void ToggleViewTurning()
+	{
+		bViewTurning = !bViewTurning;
+		++MenuVersion;
+	}
+	/** 화면 글자를 숨겼는지 */
+	bool IsViewBare() const { return bViewBare; }
+	void SetViewBare(bool bBare);
 	/** 메뉴를 포함해 무엇이든 게임을 덮고 있는지 */
 	bool IsScreenOpen() const { return Screen != EMdlScreen::None || !Menus.IsEmpty(); }
 
@@ -182,6 +217,10 @@ public:
 
 private:
 	float GetToolValue(FName Id) const;
+	void ShowHint(const FString& Key, float Seconds = 5.f);
+	/** 완성했고 아직 받지 않았으면 보너스 지급 */
+	bool PayClearBonus();
+	void CloseViewer();
 	void ApplyUpgrades();
 	void BeginPlayStage();
 	bool SaveProgress(int32 NextStage = INDEX_NONE);
@@ -232,6 +271,11 @@ private:
 	TMap<FName, TObjectPtr<USoundBase>> Sounds;
 	UPROPERTY()
 	TObjectPtr<class UAudioComponent> Waterfall;
+	/** 감상하는 집과 그 방. 감상을 끝내면 지움 */
+	UPROPERTY()
+	TObjectPtr<AMdlHouse> ViewedHouse;
+	UPROPERTY()
+	TObjectPtr<AMdlWorkbenchSet> ViewedRoom;
 
 	FMdlDatabase Database;
 	FMdlSortSession Session;
@@ -245,6 +289,13 @@ private:
 	FText Notice;
 	int32 MenuVersion = 0;
 	bool bFirstHelp = false;
+	FText Hint;
+	float HintTime = 0.f;
+	TArray<FName> SeenHints;
+	bool bBonusPaid = false;
+	int32 ViewedIndex = 0;
+	bool bViewTurning = true;
+	bool bViewBare = false;
 	FMdlSlotInfo SlotInfos[FMdlSaveStore::NumSlots];
 	UPROPERTY()
 	TArray<TObjectPtr<UTexture2D>> SlotPictures;

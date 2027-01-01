@@ -1,0 +1,73 @@
+# 4스테이지 짝 부품을 실제 클릭으로 넣기. 저장이 없는 상태에서 시작
+wait 1
+click new
+wait 1
+click slot1
+wait 2.5
+click back
+cmd Mdl.Stage 4
+wait 2.5
+cmd Mdl.CloseScreen
+cmd Mdl.CloseScreen
+cmd Mdl.CloseScreen
+wait 5
+expect screen=None menu=None ask=0 paused=0
+part tile_f
+expect hold=tile_f
+expect seen=1
+expect hint=짝이 있는
+shot hint_pair
+drawer tile_f
+wait 1
+count tile_f 1
+part tile_m
+expect hold=tile_m
+expect seen=1
+drawer tile_m
+wait 1
+count tile_m 1
+part tile_f
+expect hold=tile_f
+expect seen=1
+drawer tile_m
+expect hint=이 부품은 바로 옆
+wait 1
+count tile_m 1
+part door_l
+expect hold=door_l
+expect seen=1
+drawer door_l
+wait 1
+count door_l 1
+part door_r
+expect hold=door_r
+expect seen=1
+drawer door_r
+wait 1
+count door_r 1
+part door_l
+expect hold=door_l
+expect seen=1
+drawer door_r
+expect hint=이 부품은 바로 옆
+wait 1
+count door_r 1
+part jar
+expect hold=jar
+expect seen=1
+drawer jar
+wait 1
+count jar 1
+part jar_lid
+expect hold=jar_lid
+expect seen=1
+drawer jar_lid
+wait 1
+count jar_lid 1
+part jar
+expect hold=jar
+expect seen=1
+drawer jar_lid
+expect hint=이 부품은 바로 옆
+wait 1
+count jar_lid 1

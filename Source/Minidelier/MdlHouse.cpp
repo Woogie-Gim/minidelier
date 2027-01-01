@@ -3,6 +3,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 
 namespace
 {
@@ -14,6 +15,20 @@ AMdlHouse::AMdlHouse()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+AMdlHouse* AMdlHouse::SpawnDone(UWorld& World, const FMdlDatabase& Database, const FMdlStageDef& Stage, const FVector& Location)
+{
+	AMdlHouse* House = World.SpawnActor<AMdlHouse>(Location, FRotator::ZeroRotator);
+	TArray<int32> Done;
+	for (int32 Kind = 0; Kind < Stage.PartIds.Num(); ++Kind)
+	{
+		Done.Add(Kind);
+	}
+	House->Build(Database.GetStageParts(Stage), Database.Houses.FindChecked(Stage.Id));
+	House->Restore(Done, Stage.HouseSteps);
+	House->SetActorTickEnabled(false);
+	return House;
 }
 
 void AMdlHouse::Build(const TArray<FMdlPartDef>& InKinds, const FMdlHouseDef& InHouse)

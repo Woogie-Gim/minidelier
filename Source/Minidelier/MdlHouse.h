@@ -20,6 +20,9 @@ class AMdlHouse : public AActor
 public:
 	AMdlHouse();
 
+	/** 다 지어진 집을 만듦. 움직이지 않음 */
+	static AMdlHouse* SpawnDone(UWorld& World, const FMdlDatabase& Database, const FMdlStageDef& Stage, const FVector& Location);
+
 	void Build(const TArray<FMdlPartDef>& InKinds, const FMdlHouseDef& InHouse);
 
 	/** 부품 묶음을 날려 보내고 도착하면 InTargetStep까지 조립 */

@@ -2,7 +2,9 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "MdlData.h"
+#include "MdlDrawerCabinet.h"
 #include "MdlHeightField.h"
+#include "MdlHints.h"
 #include "MdlHouse.h"
 #include "MdlHouseSettle.h"
 #include "MdlPace.h"
@@ -325,10 +327,10 @@ bool FMdlUpgradesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("거절되면 코인 유지"), Coins, 1000);
 	TestTrue(TEXT("1스테이지 자석은 조건 둘 다 표시"), Upgrades.GetOffer(Magnet, 1, Coins).bNeedsStage && Upgrades.GetOffer(Magnet, 1, Coins).bNeedsTool);
 
-	Coins = 29;
+	Coins = 19;
 	TestFalse(TEXT("코인이 모자라면 구매 불가"), Upgrades.TryBuy(Palm, 1, Coins));
 	TestEqual(TEXT("모자란 수"), Upgrades.GetOffer(Palm, 1, Coins).Short, 1);
-	Coins = 30;
+	Coins = 20;
 	TestTrue(TEXT("딱 맞으면 구매"), Upgrades.TryBuy(Palm, 1, Coins));
 	TestEqual(TEXT("비용 차감"), Coins, 0);
 
@@ -336,13 +338,13 @@ bool FMdlUpgradesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("1스테이지에서 자석 구매 불가"), Upgrades.TryBuy(Magnet, 1, Coins));
 	TestTrue(TEXT("손바닥 뒤에는 핀셋 구매"), Upgrades.TryBuy(Tweezers, 1, Coins));
 	TestTrue(TEXT("2스테이지에서 자석 구매"), Upgrades.TryBuy(Magnet, 2, Coins));
-	TestEqual(TEXT("비용 합계"), Coins, 1000 - 40);
+	TestEqual(TEXT("비용 합계"), Coins, 1000 - 25);
 	TestEqual(TEXT("자석 첫 단계"), Upgrades.GetLevel(Magnet.Id), 1);
 
 	Coins = 100000;
 	while (Upgrades.TryBuy(Palm, 1, Coins)) {}
 	TestEqual(TEXT("마지막 단계까지"), Upgrades.GetLevel(Palm.Id), 5);
-	TestEqual(TEXT("손바닥 나머지 비용"), 100000 - Coins, 1390);
+	TestEqual(TEXT("손바닥 나머지 비용"), 100000 - Coins, 1100);
 	return true;
 }
 
@@ -379,6 +381,8 @@ bool FMdlSaveTest::RunTest(const FString& Parameters)
 		Save->Write(Stage, Session, Upgrades);
 		Save->bIntroSeen = true;
 		Save->ActiveSeconds = 754.f;
+		Save->bBonusPaid = true;
+		Save->SeenHints = { TEXT("hint.mark") };
 		TArray<uint8> Bytes;
 		TestTrue(TEXT("저장"), UGameplayStatics::SaveGameToMemory(Save, Bytes));
 		const UMdlSaveGame* Loaded = Cast<UMdlSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));
@@ -394,6 +398,9 @@ bool FMdlSaveTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("스테이지"), Loaded->StageId == Stage.Id);
 		TestTrue(TEXT("엽서를 본 기록"), Loaded->bIntroSeen);
 		TestEqual(TEXT("조작 시간"), Loaded->ActiveSeconds, 754.f);
+		TestTrue(TEXT("보너스를 받은 기록"), Loaded->bBonusPaid);
+		TestTrue(TEXT("본 안내"), Loaded->SeenHints == TArray<FName>({ TEXT("hint.mark") }));
+		TestEqual(TEXT("완성 전의 집 수"), Loaded->CountHouses(Database), Stage.Number - 1);
 		for (int32 Kind = 0; Kind < Stage.Counts.Num(); ++Kind)
 		{
 			TestEqual(TEXT("서랍 수량"), Restored.GetDeposited(Kind), Session.GetDeposited(Kind));
@@ -404,6 +411,25 @@ bool FMdlSaveTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("손바닥 단계"), RestoredUpgrades.GetLevel(TEXT("palm")), 2);
 		TestEqual(TEXT("자석 단계"), RestoredUpgrades.GetLevel(TEXT("magnet")), 1);
 		TestTrue(TEXT("수량 보존"), IsConserved(Restored));
+
+		for (int32 Kind = 0; Kind < Stage.Counts.Num(); ++Kind)
+		{
+			Save->Deposited.Add(Stage.PartIds[Kind], Stage.Counts[Kind]);
+		}
+		TestEqual(TEXT("완성한 뒤의 집 수"), Save->CountHouses(Database), Stage.Number);
+		// 가격이 바뀌어도 산 단계는 그대로
+		FMdlUpgrades Full;
+		for (const FMdlToolDef& Tool : Database.Tools)
+		{
+			Save->ToolLevels.Add(Tool.Id, Tool.Costs.Num());
+		}
+		Save->Read(Database, Stage, Restored, Full);
+		for (const FMdlToolDef& Tool : Database.Tools)
+		{
+			TestEqual(TEXT("끝까지 산 도구"), Full.GetLevel(Tool.Id), Tool.Costs.Num());
+		}
+		Save->StageId = TEXT("unknown");
+		TestEqual(TEXT("모르는 스테이지의 집 수"), Save->CountHouses(Database), 0);
 	}
 	return true;
 }
@@ -582,8 +608,8 @@ bool FMdlDesignDataTest::RunTest(const FString& Parameters)
 
 	// 기획서 강화 표와 대조
 	const TArray<TPair<FName, int32>> ToolCosts = {
-		{ TEXT("palm"), 1420 }, { TEXT("tweezers"), 940 }, { TEXT("magnet"), 1340 },
-		{ TEXT("magnifier"), 400 }, { TEXT("tray"), 1320 }, { TEXT("autosorter"), 780 } };
+		{ TEXT("palm"), 1120 }, { TEXT("tweezers"), 695 }, { TEXT("magnet"), 1090 },
+		{ TEXT("magnifier"), 250 }, { TEXT("tray"), 1600 }, { TEXT("autosorter"), 1800 } };
 	int32 Sum = 0;
 	for (const TPair<FName, int32>& Expected : ToolCosts)
 	{
@@ -602,7 +628,20 @@ bool FMdlDesignDataTest::RunTest(const FString& Parameters)
 		TestEqual(*FString::Printf(TEXT("%s 비용 합계"), *Expected.Key.ToString()), Cost, Expected.Value);
 		Sum += Cost;
 	}
-	TestEqual(TEXT("전체 강화 비용"), Sum, 6200);
+	TestEqual(TEXT("전체 강화 비용"), Sum, 6555);
+	const TMap<FName, TArray<int32>> Prices = {
+		{ TEXT("palm"), { 20, 50, 130, 300, 620 } }, { TEXT("tweezers"), { 25, 70, 180, 420 } }, { TEXT("magnet"), { 0, 120, 320, 650 } },
+		{ TEXT("magnifier"), { 0, 250 } }, { TEXT("tray"), { 0, 600, 1000 } }, { TEXT("autosorter"), { 0, 700, 1100 } } };
+	for (const TPair<FName, TArray<int32>>& Price : Prices)
+	{
+		TestTrue(Price.Key.ToString() + TEXT(" 단계별 비용"), Database.FindTool(Price.Key)->Costs == Price.Value);
+	}
+	// 부품 수의 10%. 마지막 스테이지는 없음
+	const int32 Bonuses[] = { 12, 36, 60, 90, 130, 190, 0 };
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Bonuses); ++Index)
+	{
+		TestEqual(FString::Printf(TEXT("%d스테이지 완성 보너스"), Index + 1), Database.GetClearBonus(Index), Bonuses[Index]);
+	}
 	// 기획서 스테이지 표와 대조
 	const TArray<TTuple<int32, int32, int32, float>> Stages = {
 		{ 120, 8, 4, 10.f }, { 360, 14, 8, 22.f }, { 600, 20, 8, 30.f }, { 900, 26, 8, 35.f }, { 1300, 32, 8, 38.f }, { 1900, 38, 8, 42.f }, { 2800, 46, 8, 48.f } };
@@ -700,7 +739,8 @@ bool FMdlStringsTest::RunTest(const FString& Parameters)
 		}
 	}
 	for (const TCHAR* Key : { TEXT("title.name"), TEXT("title.new"), TEXT("title.continue"), TEXT("title.settings"), TEXT("title.help"), TEXT("title.quit"), TEXT("pause.resume"), TEXT("pause.save"),
-		TEXT("pause.title_screen"), TEXT("slots.new"), TEXT("slots.load"), TEXT("slots.save"), TEXT("ask.new"), TEXT("ask.save"), TEXT("ask.delete"), TEXT("save.failed"), TEXT("settings.size"), TEXT("help.about") })
+		TEXT("pause.title_screen"), TEXT("slots.new"), TEXT("slots.load"), TEXT("slots.save"), TEXT("ask.new"), TEXT("ask.save"), TEXT("ask.delete"), TEXT("save.failed"), TEXT("settings.size"), TEXT("help.about"), TEXT("hud.bonus"), TEXT("hud.flip"),
+		TEXT("hint.mark_twin"), TEXT("hint.pair_full"), TEXT("title.gallery"), TEXT("gallery.open"), TEXT("gallery.title"), TEXT("gallery.name"), TEXT("gallery.locked"), TEXT("gallery.locked_note"), TEXT("gallery.note"), TEXT("gallery.guide"), TEXT("gallery.turn_on"), TEXT("gallery.turn_off"), TEXT("gallery.bare"), TEXT("gallery.bare_note") })
 	{
 		TestTrue(Key, FMdlStrings::Contains(Key));
 	}
@@ -758,6 +798,8 @@ bool FMdlRulesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("손으로 넣는 부품은 섞지 못함"), Mixed.TryPick(3));
 	TestEqual(TEXT("섞이면 한 종류로 보지 않음"), Mixed.GetHeldKind(), None);
 	TestTrue(TEXT("트레이 사용 가능"), Mixed.CanUseTray());
+	TestTrue(TEXT("섞지 못하는 부품을 누르면 취소하지 않음"), Mixed.GetClickAction(None, 3) == EMdlClickAction::CannotMix);
+	TestTrue(TEXT("종류 수를 넘으면 취소"), Mixed.GetClickAction(None, 2) == EMdlClickAction::Cancel);
 	TestEqual(TEXT("맞는 것이 먼저"), Mixed.ChooseDeposit(1), 1);
 	TestTrue(TEXT("맞는 것부터 넣음"), Mixed.TryDeposit(1) == EMdlDepositResult::Correct);
 	TestEqual(TEXT("나머지는 손에"), Mixed.GetHeldCount(), 2);
@@ -766,6 +808,116 @@ bool FMdlRulesTest::RunTest(const FString& Parameters)
 	Mixed.TryPick(3);
 	TestFalse(TEXT("표지판은 트레이에 못 올림"), Mixed.CanUseTray());
 	TestFalse(TEXT("표지판을 들면 다른 부품을 못 섞음"), Mixed.TryPick(0));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlHintsTest, "Minidelier.Hints", TestFlags)
+bool FMdlHintsTest::RunTest(const FString& Parameters)
+{
+	FMdlDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("데이터 읽기"), Database.Load(Error)) || !TestTrue(TEXT("문구 읽기"), FMdlStrings::Load(TEXT("ko"))))
+	{
+		return false;
+	}
+	const auto Part = [&Database](const TCHAR* Id) -> const FMdlPartDef& { return *Database.FindPart(Id); };
+	TestEqual(TEXT("표지판 집기"), FMdlHints::ForPick(Part(TEXT("plate_anchor"))), FString(TEXT("hint.mark")));
+	TestEqual(TEXT("짝 집기"), FMdlHints::ForPick(Part(TEXT("tile_f"))), FString(TEXT("hint.pair")));
+	TestEqual(TEXT("유리 집기"), FMdlHints::ForPick(Part(TEXT("glass_pane"))), FString(TEXT("hint.crack")));
+	TestEqual(TEXT("보통 부품 집기"), FMdlHints::ForPick(Part(TEXT("brick"))), FString());
+	TestEqual(TEXT("반대 표식"), FMdlHints::ForWrong(Part(TEXT("plate_anchor")), Part(TEXT("plate_star"))), FString(TEXT("hint.mark_wrong")));
+	TestEqual(TEXT("짝 서랍"), FMdlHints::ForWrong(Part(TEXT("door_l")), Part(TEXT("door_r"))), FString(TEXT("hint.pair_wrong")));
+	TestEqual(TEXT("금 간 유리"), FMdlHints::ForWrong(Part(TEXT("glass_crack")), Part(TEXT("glass_pane"))), FString(TEXT("hint.crack_wrong")));
+	TestEqual(TEXT("상관없는 서랍"), FMdlHints::ForWrong(Part(TEXT("plate_anchor")), Part(TEXT("glass_pane"))), FString());
+	for (const FMdlPartDef& Each : Database.Parts)
+	{
+		const FString Tray = FMdlHints::ForTray(Each);
+		TestEqual(Each.Id.ToString() + TEXT(" 트레이가 받지 않으면 이유가 있음"), !Tray.IsEmpty(), Each.bManual);
+		TestTrue(Each.Id.ToString() + TEXT(" 트레이 문구"), Tray.IsEmpty() || FMdlStrings::Contains(Tray));
+		for (const FMdlPartDef& Other : Database.Parts)
+		{
+			const FString Wrong = FMdlHints::ForWrong(Each, Other);
+			TestTrue(TEXT("오답 문구"), Wrong.IsEmpty() || FMdlStrings::Contains(Wrong));
+		}
+		TestTrue(Each.Id.ToString() + TEXT(" 집기 문구"), FMdlHints::ForPick(Each).IsEmpty() || FMdlStrings::Contains(FMdlHints::ForPick(Each)));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMdlPlatesTest, "Minidelier.Plates", TestFlags)
+bool FMdlPlatesTest::RunTest(const FString& Parameters)
+{
+	// 판 모양 부품을 기본 시점에서 눌러 집고 서랍을 눌러 넣는 길을 모두 확인
+	FMdlDatabase Database;
+	FString Error;
+	if (!TestTrue(TEXT("데이터 읽기"), Database.Load(Error)))
+	{
+		return false;
+	}
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	TSet<FName> Checked;
+	for (const FMdlStageDef& Stage : Database.Stages)
+	{
+		const TArray<FMdlPartDef> Kinds = Database.GetStageParts(Stage);
+		AMdlDrawerCabinet* Cabinet = World->SpawnActor<AMdlDrawerCabinet>();
+		Cabinet->Build(Kinds, Stage.Counts, Stage.CabinetRows, Stage.CabinetPitch);
+		FMdlSortSession Session;
+		Session.Init(Stage.Counts, 1, Stage.HouseSteps, FMdlSortRules::Make(Kinds));
+		const FVector Eye = FVector(Stage.ViewFocus, 0.0) - FRotator(-60.f, 0.f, 0.f).Vector() * Stage.ViewDistance;
+		const auto GetDir = [&Eye](const FVector& Spot) { return (Spot - Eye).GetSafeNormal(); };
+		for (int32 Kind = 0; Kind < Kinds.Num(); ++Kind)
+		{
+			TArray<double> Sizes = { Kinds[Kind].Size.X, Kinds[Kind].Size.Y, Kinds[Kind].Size.Z };
+			Sizes.Sort();
+			// 짝과 손으로만 넣는 부품은 모양과 상관없이 포함
+			if (Sizes[0] > Sizes[1] * 0.51 && Kinds[Kind].Pair.IsNone() && !Kinds[Kind].bManual)
+			{
+				continue;
+			}
+			Checked.Add(Kinds[Kind].Id);
+			const FString Name = Stage.Id.ToString() + TEXT(" ") + Kinds[Kind].Id.ToString();
+			TArray<int32> One;
+			One.Init(0, Kinds.Num());
+			One[Kind] = 1;
+			AMdlPartPile* Pile = World->SpawnActor<AMdlPartPile>();
+			Pile->Build(Kinds, One, Stage.PileSeed, Stage.PileCenter, Stage.PileHalf);
+			for (int32 Frame = 0; Frame < 900 && Pile->IsSettling(); ++Frame)
+			{
+				Pile->Tick(1.f / 60.f);
+			}
+			TestEqual(Name + TEXT(" 눌러서 집힘"), Pile->Trace(Eye, GetDir(Pile->GetItemLocation(0))), 0);
+			const FVector Look = GetDir(Pile->GetItemLocation(0));
+			TestTrue(Name + TEXT(" 든 부품이 더미보다 위"), Pile->GetTopAlong(Eye, Look, 4.0) > Pile->GetItemLocation(0).Z);
+			TestEqual(Name + TEXT(" 더미 밖은 높이 0"), Pile->GetTopAlong(Eye, GetDir(FVector(Stage.PileCenter.X, Stage.PileCenter.Y - 200.0, 0.0)), 4.0), 0.0);
+			const FVector Mouth = Cabinet->GetMouth(Kind) - FVector(0.0, 0.0, 6.0);
+			TestEqual(Name + TEXT(" 서랍이 눌림"), Cabinet->Trace(Eye, GetDir(Mouth)), Kind);
+			for (int32 Drawer = 0; Drawer < Kinds.Num(); ++Drawer)
+			{
+				if (Drawer != Kind)
+				{
+					Session.TryPick(Kind);
+					TestTrue(Name + TEXT(" 다른 서랍은 오답"), Session.TryDeposit(Drawer) == EMdlDepositResult::Wrong);
+				}
+			}
+			for (int32 Count = 0; Count < Stage.Counts[Kind]; ++Count)
+			{
+				TestTrue(Name + TEXT(" 집기"), Session.TryPick(Kind));
+				const EMdlDepositResult Result = Session.TryDeposit(Kind);
+				TestTrue(Name + TEXT(" 정답"), Result != EMdlDepositResult::Wrong && Result != EMdlDepositResult::Ignored);
+			}
+			TestTrue(Name + TEXT(" 끝까지 들어감"), Session.IsFull(Kind));
+			Pile->Destroy();
+		}
+		Cabinet->Destroy();
+	}
+	for (const TCHAR* Id : { TEXT("plate_anchor"), TEXT("plate_star"), TEXT("glass_pane"), TEXT("glass_crack"), TEXT("tile_f"), TEXT("tile_m"), TEXT("door_l"), TEXT("door_r"), TEXT("window_m"), TEXT("shutter"), TEXT("paver_m"), TEXT("plaster_l") })
+	{
+		TestTrue(FString(Id) + TEXT(" 검사 대상에 포함"), Checked.Contains(Id));
+	}
+	AddInfo(FString::Printf(TEXT("판 모양 %d종: %s"), Checked.Num(), *FString::JoinBy(Checked, TEXT(", "), [](const FName& Id) { return Id.ToString(); })));
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
 	return true;
 }
 

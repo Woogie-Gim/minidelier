@@ -102,6 +102,10 @@ EMdlClickAction FMdlSortSession::GetClickAction(int32 DrawerKind, int32 PartKind
 	{
 		return EMdlClickAction::Lookalike;
 	}
+	if (CanUseTray() && HeldCount < HandCapacity && Kinds.IsValidIndex(PartKind) && Kinds[PartKind].Rule.bManual)
+	{
+		return EMdlClickAction::CannotMix;
+	}
 	return HeldCount > 0 ? EMdlClickAction::Cancel : EMdlClickAction::None;
 }
 

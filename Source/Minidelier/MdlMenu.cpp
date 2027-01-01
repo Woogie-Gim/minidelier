@@ -92,7 +92,7 @@ void SMdlMenu::Rebuild()
 {
 	ShownVersion = Mode->GetMenuVersion();
 	const TSharedRef<SOverlay> Layers = SNew(SOverlay).Visibility(EVisibility::SelfHitTestInvisible);
-	if (Mode->IsTitle())
+	if (Mode->IsTitle() && !Mode->IsViewing())
 	{
 		Layers->AddSlot()[MakeTitle()];
 	}
@@ -111,6 +111,15 @@ void SMdlMenu::Rebuild()
 		break;
 	case EMdlMenu::Help:
 		Layers->AddSlot()[MakeHelp()];
+		break;
+	case EMdlMenu::Gallery:
+		Layers->AddSlot()[MakeGallery()];
+		break;
+	case EMdlMenu::Viewer:
+		if (!Mode->IsViewBare())
+		{
+			Layers->AddSlot()[MakeViewer()];
+		}
 		break;
 	default:
 		break;
@@ -170,6 +179,7 @@ TSharedRef<SWidget> SMdlMenu::MakeTitle()
 	const auto Add = [&List](TSharedRef<SWidget> Button) { List->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(4.f, 0.f, 0.f, 14.f)[Button]; };
 	Add(MakeButton(TEXT("new"), GetText(TEXT("title.new")), Open(EMdlMenu::SlotsNew)));
 	Add(MakeButton(TEXT("continue"), GetText(TEXT("title.continue")), Open(EMdlMenu::SlotsLoad), 380.f, Mode->CanContinue()));
+	Add(MakeButton(TEXT("gallery"), GetText(TEXT("title.gallery")), Open(EMdlMenu::Gallery)));
 	Add(MakeButton(TEXT("settings"), GetText(TEXT("title.settings")), Open(EMdlMenu::Settings)));
 	Add(MakeButton(TEXT("help"), GetText(TEXT("title.help")), Open(EMdlMenu::Help)));
 	Add(MakeButton(TEXT("quit"), GetText(TEXT("title.quit")), [](AMdlGameMode& InMode) { InMode.QuitGame(); }));
@@ -460,6 +470,110 @@ TSharedRef<SWidget> SMdlMenu::MakeHelp()
 			+ SHorizontalBox::Slot().FillWidth(0.6f)[Keys]
 		]
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 26.f, 0.f, 0.f)[MakeButton(TEXT("back"), GetText(bFirst ? TEXT("help.start") : TEXT("menu.back")), [](AMdlGameMode& InMode) { InMode.BackMenu(); })]);
+}
+
+TSharedRef<SWidget> SMdlMenu::MakeGallery()
+{
+	const FVector2D Size(288.0, 162.0);
+	static const FSlateRoundedBoxBrush Ring(FLinearColor::Transparent, 20.f, Soft, 7.f);
+	static const FSlateRoundedBoxBrush Body(Soft, 8.f);
+	const TSharedRef<SVerticalBox> Lines = SNew(SVerticalBox);
+	TSharedPtr<SHorizontalBox> Line;
+	for (int32 Index = 0; Index < Mode->GetStages().Num(); ++Index)
+	{
+		if (Index % 4 == 0)
+		{
+			Lines->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 20.f)[SAssignNew(Line, SHorizontalBox)];
+		}
+		const FMdlStageDef& Stage = Mode->GetStages()[Index];
+		const bool bOpen = Index < Mode->GetNumHouses();
+		// 아직 짓지 않은 집은 그림과 이름을 미리 보여 주지 않음
+		const TSharedRef<SWidget> Image = bOpen ? MdlUi::MakeImage(TEXT("T_postcard_") + Stage.Id.ToString(), Size) : StaticCastSharedRef<SWidget>(
+			SNew(SBox)
+			.HAlign(HAlign_Center)
+			.VAlign(VAlign_Center)
+			[
+				SNew(SBox)
+				.WidthOverride(58.f)
+				.HeightOverride(70.f)
+				[
+					SNew(SOverlay)
+					+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top)[SNew(SBox).WidthOverride(40.f).HeightOverride(54.f)[SNew(SImage).Image(&Ring)]]
+					+ SOverlay::Slot().VAlign(VAlign_Bottom)[SNew(SBox).HeightOverride(40.f)[SNew(SImage).Image(&Body)]]
+				]
+			]);
+		const FText Name = bOpen ? FText::Format(GetText(TEXT("gallery.name")), Stage.Number, FMdlStrings::Get(Stage.NameKey)) : FText::Format(GetText(TEXT("gallery.locked")), Stage.Number);
+		Line->AddSlot().AutoWidth().Padding(10.f, 0.f)
+		[
+			MdlUi::Tag(*FString::Printf(TEXT("house%d"), Index + 1),
+				SNew(SBox)
+				.WidthOverride(316.f)
+				.HeightOverride(252.f)
+				[
+					SNew(SButton)
+					.ButtonStyle(&GetStyle())
+					.IsFocusable(false)
+					.IsEnabled(bOpen)
+					.ClickMethod(EButtonClickMethod::MouseDown)
+					.HAlign(HAlign_Center)
+					.VAlign(VAlign_Center)
+					.ContentPadding(FMargin(8.f))
+					.OnClicked_Lambda([WeakMode = Mode, Index]()
+					{
+						if (WeakMode.IsValid())
+						{
+							WeakMode->PlaySfx(TEXT("postcard"));
+							WeakMode->OpenViewer(Index);
+						}
+						return FReply::Handled();
+					})
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).WidthOverride(static_cast<float>(Size.X)).HeightOverride(static_cast<float>(Size.Y))[Image]]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)[MdlUi::MakeText(18, Name, FSlateColor(bOpen ? Cream : Soft))]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 2.f, 0.f, 0.f)[MdlUi::MakeText(13, bOpen ? FText::GetEmpty() : GetText(TEXT("gallery.locked_note")), FSlateColor(Soft))]
+					]
+				])
+		];
+	}
+	return MdlUi::MakeSheet(Night, 1460.f,
+		SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 26.f)[MdlUi::MakeText(30, GetText(TEXT("gallery.title")), FSlateColor(Cream))]
+		+ SVerticalBox::Slot().AutoHeight()[Lines]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 20.f)[MdlUi::MakeText(17, GetText(TEXT("gallery.note")), FSlateColor(Soft))]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[MakeButton(TEXT("back"), GetText(TEXT("menu.back")), [](AMdlGameMode& InMode) { InMode.BackMenu(); }, 260.f)]);
+}
+
+TSharedRef<SWidget> SMdlMenu::MakeViewer()
+{
+	static const FSlateRoundedBoxBrush Plate(FLinearColor(0.024f, 0.017f, 0.012f, 0.78f), 12.f);
+	const bool bTurning = Mode->IsViewTurning();
+	// 단추 밖은 드래그가 게임에 닿게 비워 둠
+	return SNew(SOverlay)
+		.Visibility(EVisibility::SelfHitTestInvisible)
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(36.f, 30.f)
+		[
+			SNew(SBorder).BorderImage(&Plate).Padding(FMargin(24.f, 12.f)).Visibility(EVisibility::HitTestInvisible)[MakeLeft(28, Mode->GetViewedName())]
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 30.f)
+		[
+			SNew(SBorder)
+			.BorderImage(&Plate)
+			.Padding(FMargin(26.f, 16.f))
+			.Visibility(EVisibility::SelfHitTestInvisible)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[MdlUi::MakeText(17, GetText(TEXT("gallery.guide")), FSlateColor(Cream))]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 12.f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth()[MakeButton(TEXT("back"), GetText(TEXT("menu.back")), [](AMdlGameMode& InMode) { InMode.BackMenu(); }, 180.f)]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(14.f, 0.f)[MakeButton(TEXT("turn"), GetText(bTurning ? TEXT("gallery.turn_on") : TEXT("gallery.turn_off")), [](AMdlGameMode& InMode) { InMode.ToggleViewTurning(); }, 300.f)]
+					+ SHorizontalBox::Slot().AutoWidth()[MakeButton(TEXT("bare"), GetText(TEXT("gallery.bare")), [](AMdlGameMode& InMode) { InMode.SetViewBare(true); }, 320.f)]
+				]
+				+ SVerticalBox::Slot().AutoHeight()[MdlUi::MakeText(14, GetText(TEXT("gallery.bare_note")), FSlateColor(Soft))]
+			]
+		];
 }
 
 TSharedRef<SWidget> SMdlMenu::MakeAsk()

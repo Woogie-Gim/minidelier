@@ -100,6 +100,26 @@ namespace
 	TMap<FName, TWeakPtr<SWidget>> Tagged;
 }
 
+void MdlUi::SendMouse(const FVector2D& At, bool bDown, bool bUp, float Wheel)
+{
+	FSlateApplication& Slate = FSlateApplication::Get();
+	const TSet<FKey> Left = { EKeys::LeftMouseButton };
+	const TSet<FKey> None;
+	Slate.ProcessMouseMoveEvent(FPointerEvent(0, At, At, None, FKey(), 0.f, FModifierKeysState()));
+	if (bDown)
+	{
+		Slate.ProcessMouseButtonDownEvent(nullptr, FPointerEvent(0, At, At, Left, EKeys::LeftMouseButton, 0.f, FModifierKeysState()));
+	}
+	if (bUp)
+	{
+		Slate.ProcessMouseButtonUpEvent(FPointerEvent(0, At, At, None, EKeys::LeftMouseButton, 0.f, FModifierKeysState()));
+	}
+	for (int32 Notch = 0; Notch < FMath::Abs(FMath::RoundToInt32(Wheel)); ++Notch)
+	{
+		Slate.ProcessMouseWheelOrGestureEvent(FPointerEvent(0, At, At, None, FKey(), FMath::Sign(Wheel), FModifierKeysState()), nullptr);
+	}
+}
+
 bool MdlUi::ClickTagged(FName Name, float Side)
 {
 	const TSharedPtr<SWidget> Widget = Tagged.FindRef(Name).Pin();

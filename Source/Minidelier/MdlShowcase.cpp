@@ -47,20 +47,11 @@ void AMdlShowcase::Build(const FMdlDatabase& Database, int32 Count)
 	for (int32 Index = 0; Index < FMath::Min<int32>(Count, UE_ARRAY_COUNT(Shelves)); ++Index)
 	{
 		const FMdlStageDef& Stage = Database.Stages[Index];
-		const TArray<FMdlPartDef> Kinds = Database.GetStageParts(Stage);
-		TArray<int32> Done;
-		for (int32 Kind = 0; Kind < Kinds.Num(); ++Kind)
-		{
-			Done.Add(Kind);
-		}
 		const double Width = (Index < 4 ? 34.0 : 46.0);
-		AMdlHouse* House = GetWorld()->SpawnActor<AMdlHouse>(GetActorLocation() + FVector(0.0, Shelves[Index].X, Shelves[Index].Y), FRotator::ZeroRotator);
-		House->Build(Kinds, Database.Houses.FindChecked(Stage.Id));
-		House->Restore(Done, Stage.HouseSteps);
+		AMdlHouse* House = AMdlHouse::SpawnDone(*GetWorld(), Database, Stage, GetActorLocation() + FVector(0.0, Shelves[Index].X, Shelves[Index].Y));
 		const double Diameter = House->GetRadius() * 2.0;
 		const double Scale = FMath::Min3((Width - 2.0) / Diameter, (ShelfDepth - 2.0) / Diameter, (ShelfHeight - 4.0) / House->GetHeight());
 		House->SetActorScale3D(FVector(Scale));
-		House->SetActorTickEnabled(false);
 		Scales.Add(Scale);
 		Houses.Add(House);
 

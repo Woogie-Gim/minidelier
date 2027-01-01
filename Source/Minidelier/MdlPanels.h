@@ -20,6 +20,8 @@ namespace MdlUi
 #if !UE_BUILD_SHIPPING
 	/** Side는 0이 왼쪽 끝, 1이 오른쪽 끝 */
 	bool ClickTagged(FName Name, float Side = 0.5f);
+	/** 마우스를 옮기고 누르거나 떼거나 휠을 돌림 */
+	void SendMouse(const FVector2D& At, bool bDown, bool bUp, float Wheel);
 #endif
 	FVector2D GetCenter(const SWidget& Widget);
 	/** 그림이 없으면 빈 칸 */
