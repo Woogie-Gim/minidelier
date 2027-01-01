@@ -19,3 +19,6 @@ __pycache__/
 .claude/settings.local.json
 # make_audio.py로 다시 만들 수 있는 큰 원본
 SourceAssets/Audio/music_*.wav
+# 로컬에만 두는 문서
+Docs/portfolio-notion.md
+Docs/portfolio-summary.md
